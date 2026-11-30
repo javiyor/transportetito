@@ -196,5 +196,6 @@ Nota: este documento define entidades y relaciones para migraciones Laravel.
 ## Empresas
 - (extensión) logo (string, nullable) — renderizado en navbar y encabezados de impresiones
 - (extensión) factura_sin_iva (bool, default false) — fuerza IVA 0 en facturación de manifiestos, guías y carga directa (activa en empresa 2)
+- (extensión) cbu_fce (string, nullable, 22 dígitos) — CBU emisor enviado como opcional obligatorio en comprobantes MiPyME FCE de WSFE
 - (extensión) numero_inscripcion_ingresos_brutos (string, nullable), fecha_inicio_actividades (date, nullable) — datos fiscales de inscripción de la empresa
 - (extensión) terceros.empresa_facturadora_preferida_id (FK empresas, nullable) — empresa emisora preferida para facturar al tercero

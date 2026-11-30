@@ -7,9 +7,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
-use App\Models\CondicionIva;
-use App\Models\Deposito;
-use App\Models\ManifiestoIngreso;
 
 class Empresa extends Model
 {
@@ -18,6 +15,7 @@ class Empresa extends Model
     protected $fillable = [
         'razon_social',
         'cuit',
+        'cbu_fce',
         'condicion_iva',
         'condicion_iva_id',
         'numero_inscripcion_ingresos_brutos',

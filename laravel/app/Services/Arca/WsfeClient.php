@@ -2,9 +2,9 @@
 
 namespace App\Services\Arca;
 
-use App\Models\Empresa;
-use App\Models\Deposito;
 use App\Models\Comprobante;
+use App\Models\Deposito;
+use App\Models\Empresa;
 use App\Services\Moneda\MonedaAfipMapper;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
@@ -16,9 +16,7 @@ use SoapFault;
 
 class WsfeClient
 {
-    public function __construct(private WsaaClient $wsaa, private MonedaAfipMapper $monedaAfipMapper)
-    {
-    }
+    public function __construct(private WsaaClient $wsaa, private MonedaAfipMapper $monedaAfipMapper) {}
 
     public function getUltimoAutorizado(Empresa $empresa, int $puntoVenta, int $tipoCbte): int
     {
@@ -36,7 +34,48 @@ class WsfeClient
         }
 
         $cbteNro = (int) ($res->FECompUltimoAutorizadoResult->CbteNro ?? 0);
+
         return $cbteNro;
+    }
+
+    /** @return array{Opcionales: array{Opcional: array<int, array{Id:int, Valor:string}>}} */
+    private function opcionalesFce(Empresa $empresa, SoapClient $client, array $auth): array
+    {
+        $cbu = preg_replace('/\D+/', '', (string) $empresa->cbu_fce) ?? '';
+        if (strlen($cbu) !== 22) {
+            throw new RuntimeException('Para emitir una Factura de Crédito MiPyME (FCE), configurá el CBU emisor de 22 dígitos en la empresa.');
+        }
+
+        try {
+            $respuesta = $client->FEParamGetTiposOpcional(['Auth' => $auth]);
+        } catch (SoapFault $e) {
+            throw new RuntimeException('WSFE FEParamGetTiposOpcional falló: '.$e->getMessage(), 0, $e);
+        }
+
+        $tipos = $respuesta->FEParamGetTiposOpcionalResult->ResultGet->OpcionalTipo ?? [];
+        if (is_object($tipos)) {
+            $propiedades = get_object_vars($tipos);
+            $tipos = array_key_exists('Id', $propiedades) ? [$tipos] : array_values($propiedades);
+        }
+        if (! is_array($tipos)) {
+            $tipos = [$tipos];
+        }
+
+        $opcionalCbu = null;
+        foreach ($tipos as $tipo) {
+            $id = (int) (is_array($tipo) ? ($tipo['Id'] ?? 0) : ($tipo->Id ?? 0));
+            $descripcion = strtoupper((string) (is_array($tipo) ? ($tipo['Desc'] ?? '') : ($tipo->Desc ?? '')));
+            if ($id === 2101 || (str_contains($descripcion, 'CBU') && str_contains($descripcion, 'EMISOR'))) {
+                $opcionalCbu = $id;
+                break;
+            }
+        }
+
+        if (! $opcionalCbu) {
+            throw new RuntimeException('WSFE no informó el opcional de CBU del emisor mediante FEParamGetTiposOpcional.');
+        }
+
+        return ['Opcionales' => ['Opcional' => [['Id' => $opcionalCbu, 'Valor' => $cbu]]]];
     }
 
     /**
@@ -168,6 +207,10 @@ class WsfeClient
                 ],
             ],
         ];
+
+        if (in_array($tipoCbte, [201, 202, 203, 206, 207, 208, 211, 212, 213], true)) {
+            $detalleRequest = array_merge($detalleRequest, $this->opcionalesFce($empresa, $client, $auth));
+        }
 
         if ($esNotaCredito || (string) $comprobante->tipo === 'nota_debito_interna') {
             $origen = $comprobanteOrigen;

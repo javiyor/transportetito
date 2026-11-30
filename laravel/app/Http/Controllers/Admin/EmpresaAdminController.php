@@ -6,10 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\CondicionIva;
 use App\Models\Empresa;
 use App\Services\Arca\ArcaCertificateResolver;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -31,6 +31,7 @@ class EmpresaAdminController extends Controller
         $data = $request->validate([
             'razon_social' => ['required', 'string', 'max:255'],
             'cuit' => ['required', 'string', 'max:32', 'unique:empresas,cuit'],
+            'cbu_fce' => ['nullable', 'regex:/^[0-9]{22}$/'],
             'condicion_iva' => ['nullable', 'string', 'max:64'],
             'condicion_iva_id' => ['nullable', 'integer', 'exists:condiciones_iva,id'],
             'numero_inscripcion_ingresos_brutos' => ['nullable', 'string', 'max:64'],
@@ -58,7 +59,7 @@ class EmpresaAdminController extends Controller
             unset($data['logo']);
         }
 
-        foreach (['telefono', 'email', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades'] as $k) {
+        foreach (['telefono', 'email', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce'] as $k) {
             if (array_key_exists($k, $data) && trim((string) $data[$k]) === '') {
                 $data[$k] = null;
             }
@@ -82,6 +83,7 @@ class EmpresaAdminController extends Controller
         $data = $request->validate([
             'razon_social' => ['required', 'string', 'max:255'],
             'cuit' => ['required', 'string', 'max:32', 'unique:empresas,cuit,'.$empresa->id],
+            'cbu_fce' => ['nullable', 'regex:/^[0-9]{22}$/'],
             'condicion_iva' => ['nullable', 'string', 'max:64'],
             'condicion_iva_id' => ['nullable', 'integer', 'exists:condiciones_iva,id'],
             'numero_inscripcion_ingresos_brutos' => ['nullable', 'string', 'max:64'],
@@ -112,7 +114,7 @@ class EmpresaAdminController extends Controller
             unset($data['logo']);
         }
 
-        foreach (['telefono', 'email', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades'] as $k) {
+        foreach (['telefono', 'email', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce'] as $k) {
             if (array_key_exists($k, $data) && trim((string) $data[$k]) === '') {
                 $data[$k] = null;
             }
@@ -171,6 +173,7 @@ class EmpresaAdminController extends Controller
 
         if ($bloqueos || $extra) {
             $detalle = implode(', ', array_merge($bloqueos, $extra));
+
             return back()->with('flash.error', "No se puede eliminar \"{$empresa->razon_social}\" porque tiene datos asociados: {$detalle}. Eliminá o trasladá esos datos (o usá Blanqueo) y reintentá.");
         }
 
@@ -184,6 +187,7 @@ class EmpresaAdminController extends Controller
             $msg = $e->getMessage();
             // Extrae detalle del constraint si PG lo informa
             $detalle = str_contains($msg, 'violates foreign key') ? ' (restricción de clave foránea)' : '';
+
             return back()->with('flash.error', "No se puede eliminar \"{$empresa->razon_social}\"{$detalle}: la base rechazó el borrado. Revisá Blanqueo/registros asociados. Detalle: ".substr($msg, 0, 400));
         }
 
