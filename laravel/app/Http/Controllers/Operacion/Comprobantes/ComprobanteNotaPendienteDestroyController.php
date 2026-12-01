@@ -31,7 +31,7 @@ class ComprobanteNotaPendienteDestroyController extends Controller
         $resultado = DB::transaction(function () use ($request, $comprobante): ?string {
             $documento = Comprobante::query()->whereKey($comprobante->id)->lockForUpdate()->firstOrFail();
             if (! $this->esNotaPendienteArca($documento)) {
-                return 'La nota ya no está pendiente de autorización ARCA.';
+                return 'La nota ya no se puede eliminar desde esta opción.';
             }
 
             if (Comprobante::query()->where('comprobante_origen_id', $documento->id)->exists()) {
@@ -40,7 +40,9 @@ class ComprobanteNotaPendienteDestroyController extends Controller
 
             AuditLog::query()->create([
                 'user_id' => $request->user()->id,
-                'action' => 'comprobante.nota_pendiente_arca_eliminada',
+                'action' => $documento->tipo === 'nota_credito_manual'
+                    ? 'cobranzas.nota_credito_manual_eliminada'
+                    : 'comprobante.nota_pendiente_arca_eliminada',
                 'subject_type' => Comprobante::class,
                 'subject_id' => $documento->id,
                 'context' => [
@@ -89,15 +91,20 @@ class ComprobanteNotaPendienteDestroyController extends Controller
             return back()->with('error', $resultado);
         }
 
-        return back()->with('success', 'Nota no autorizada por ARCA y sus referencias eliminadas.');
+        $mensaje = $comprobante->tipo === 'nota_credito_manual'
+            ? 'Nota de crédito manual y sus referencias eliminadas.'
+            : 'Nota no autorizada por ARCA y sus referencias eliminadas.';
+
+        return back()->with('success', $mensaje);
     }
 
     private function esNotaPendienteArca(Comprobante $comprobante): bool
     {
         $tipo = (string) $comprobante->tipo;
+        $esNotaCreditoManual = $tipo === 'nota_credito_manual';
 
         return (str_starts_with($tipo, 'nota_credito') || str_starts_with($tipo, 'nota_debito'))
-            && (bool) $comprobante->requiere_autorizacion_arca
+            && ($esNotaCreditoManual || (bool) $comprobante->requiere_autorizacion_arca)
             && ! $comprobante->arca_cae
             && $comprobante->estado !== 'anulada';
     }

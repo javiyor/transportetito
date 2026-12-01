@@ -100,6 +100,7 @@ use App\Http\Controllers\Cobranzas\CuentaCorrienteShowController;
 use App\Http\Controllers\Cobranzas\CuentaCorrienteNotaCreditoAplicarController;
 use App\Http\Controllers\Cobranzas\CuentaCorrienteAjusteStoreController;
 use App\Http\Controllers\Cobranzas\CuentaCorrienteNotaStoreController;
+use App\Http\Controllers\Cobranzas\CuentaCorrienteNotaVincularArcaController;
 use App\Http\Controllers\Cobranzas\CuentaCorrienteReciboDestroyController;
 use App\Http\Controllers\Cobranzas\CuentaCorrienteReciboStoreController;
 use App\Http\Controllers\Cobranzas\CierreCajaController;
@@ -469,6 +470,7 @@ Route::middleware([
         Route::post('/cuentas-corrientes/{cuenta}/email-pendientes', \App\Http\Controllers\Cobranzas\CuentaCorrientePendientesEmailController::class)->name('ctacte.email-pendientes');
         Route::post('/cuentas-corrientes/{cuenta}/ajustes', CuentaCorrienteAjusteStoreController::class)->name('ctacte.ajustes.store');
         Route::post('/cuentas-corrientes/{cuenta}/notas', CuentaCorrienteNotaStoreController::class)->name('ctacte.notas.store');
+        Route::post('/cuentas-corrientes/{cuenta}/notas/{comprobante}/vincular-arca', CuentaCorrienteNotaVincularArcaController::class)->name('ctacte.notas.vincular-arca');
         Route::post('/cuentas-corrientes/{cuenta}/recibos', CuentaCorrienteReciboStoreController::class)->name('ctacte.recibos.store');
         Route::post('/cuentas-corrientes/{cuenta}/notas-credito/imputar', CuentaCorrienteNotaCreditoAplicarController::class)->name('ctacte.notas-credito.imputar');
         Route::delete('/recibos/{recibo}', CuentaCorrienteReciboDestroyController::class)->name('recibos.destroy');

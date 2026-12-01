@@ -54,6 +54,7 @@ const eliminandoNotaPendienteId = ref(null);
 
 const ajusteForm = useForm({ tipo: 'ajuste_debito', fecha: new Date().toISOString().slice(0, 10), moneda: 'ARS', importe: '', observacion: '' });
 const notaForm = useForm({ tipo: 'nota_debito_manual', fecha: new Date().toISOString().slice(0, 10), moneda: 'ARS', importe: '', motivo: '', comprobante_origen_id: '' });
+const vincularNotaForm = useForm({ comprobante_origen_id: '' });
 const emailPendientesForm = useForm({});
 
 const reciboForm = useForm({
@@ -85,12 +86,42 @@ const esNotaPendienteArca = (comprobante) => {
     const tipo = String(comprobante?.tipo || '');
     return (tipo.startsWith('nota_credito') || tipo.startsWith('nota_debito'))
         && comprobante.estado !== 'anulada'
-        && !!comprobante.requiere_autorizacion_arca
+        && (!!comprobante.requiere_autorizacion_arca || tipo === 'nota_credito_manual')
         && !comprobante.arca_cae;
+};
+const esNotaManualSinArca = (comprobante) => comprobante?.tipo === 'nota_credito_manual'
+    && comprobante.estado !== 'anulada'
+    && !comprobante.arca_cae
+    && !comprobante.comprobante_origen_id;
+const notaManualParaVincular = ref(null);
+const vincularNotaArcaOpen = ref(false);
+const abrirVincularNotaArca = (comprobante) => {
+    notaManualParaVincular.value = comprobante;
+    vincularNotaForm.reset();
+    vincularNotaForm.clearErrors();
+    vincularNotaArcaOpen.value = true;
+};
+const vincularNotaArca = () => {
+    if (!notaManualParaVincular.value || !vincularNotaForm.comprobante_origen_id || vincularNotaForm.processing) return;
+
+    vincularNotaForm.post(route('cobranzas.ctacte.notas.vincular-arca', {
+        cuenta: props.cuenta.id,
+        comprobante: notaManualParaVincular.value.id,
+    }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            vincularNotaArcaOpen.value = false;
+            notaManualParaVincular.value = null;
+            comprobantesOpen.value = true;
+        },
+    });
 };
 const eliminarNotaPendienteArca = (comprobante) => {
     if (!esNotaPendienteArca(comprobante) || eliminandoNotaPendienteId.value) return;
-    if (!window.confirm(`¿Eliminar la ${tipoLabel(comprobante.tipo)} ${comprobanteNumero(comprobante)} pendiente de autorización ARCA?`)) return;
+    const mensaje = comprobante.tipo === 'nota_credito_manual'
+        ? `¿Eliminar la nota de crédito manual ${comprobanteNumero(comprobante)}? Se quitará también de la cuenta corriente.`
+        : `¿Eliminar la ${tipoLabel(comprobante.tipo)} ${comprobanteNumero(comprobante)} pendiente de autorización ARCA?`;
+    if (!window.confirm(mensaje)) return;
 
     eliminandoNotaPendienteId.value = comprobante.id;
     router.delete(route('operacion.comprobantes.nota-pendiente.destroy', comprobante.id), {
@@ -113,9 +144,9 @@ const facturasOrigenArca = computed(() => (props.comprobantes || [])
     .filter((comprobante) => ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'].includes(comprobante.tipo)
         && comprobante.estado !== 'anulada'
         && !!comprobante.arca_cae
-        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'].includes(String(comprobante.arca_tipo_cbte || ''))
-        && comprobante.moneda === notaForm.moneda)
+        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'].includes(String(comprobante.arca_tipo_cbte || '')))
     .sort((a, b) => Number(b.id) - Number(a.id)));
+const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((factura) => factura.moneda === nota?.moneda);
 const emailPreviewOpen = ref(false);
 const emailPreviewTotals = computed(() => {
     const totals = new Map();
@@ -270,7 +301,7 @@ const comprobanteNumero = (c) => {
         return String(parseInt(c.arca_punto_venta)) + '-' + String(c.arca_numero).padStart(8, '0');
     }
     if (c.numero_interno) return '#' + c.numero_interno;
-    return '-';
+    return c.id ? `#${c.id}` : '-';
 };
 const formatNum = (n) => {
     const val = Number(n || 0);
@@ -460,13 +491,13 @@ const formatNum = (n) => {
                                 <label class="block text-xs font-medium text-gray-700">Factura origen (opcional para autorizar en ARCA)</label>
                                 <select v-model="notaForm.comprobante_origen_id" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
                                     <option value="">Sin factura origen (nota interna)</option>
-                                    <option v-for="factura in facturasOrigenArca" :key="factura.id" :value="factura.id">
+                                    <option v-for="factura in facturasOrigenArcaPara(notaForm)" :key="factura.id" :value="factura.id">
                                         {{ comprobanteNumero(factura) }} · {{ formatFecha(factura.fecha_emision) }} · {{ factura.moneda }} {{ formatNum(factura.total) }}
                                     </option>
                                 </select>
                                 <InputError :message="notaForm.errors.comprobante_origen_id" />
                                 <p class="text-[10px] text-gray-500">Al elegir una factura fiscal autorizada, la nota quedará pendiente para autorizar en ARCA.</p>
-                                <p v-if="!facturasOrigenArca.length" class="text-[10px] text-amber-700">No hay facturas autorizadas en {{ notaForm.moneda }} disponibles para vincular.</p>
+                                <p v-if="!facturasOrigenArcaPara(notaForm).length" class="text-[10px] text-amber-700">No hay facturas autorizadas en {{ notaForm.moneda }} disponibles para vincular.</p>
                             </div>
                             <PrimaryButton class="!text-xs !px-3 !py-1.5" :disabled="notaForm.processing" @click="submitNota">Generar</PrimaryButton>
                         </div>
@@ -504,6 +535,7 @@ const formatNum = (n) => {
                             <div class="flex flex-col items-end gap-1">
                                 <Link v-if="typeof c.id === 'number'" class="text-xs text-indigo-600 hover:text-indigo-800" :href="route('operacion.comprobantes.show', c.id)">Ver</Link>
                                 <span v-else class="text-xs text-gray-400 italic">Pago a cuenta</span>
+                                <button v-if="esNotaManualSinArca(c)" type="button" class="text-[10px] text-indigo-600 hover:text-indigo-800" @click="abrirVincularNotaArca(c)">Vincular factura para ARCA</button>
                                 <button v-if="puedeAutorizarNotaArca(c)" type="button" class="text-[10px] text-amber-700 hover:text-amber-900 disabled:opacity-50" :disabled="autorizandoNotaArcaId === c.id" @click="autorizarNotaArca(c)">{{ autorizandoNotaArcaId === c.id ? 'Enviando...' : 'Autorizar ARCA' }}</button>
                                 <button v-if="esNotaPendienteArca(c)" type="button" class="text-[10px] text-red-600 hover:text-red-800 disabled:opacity-50" :disabled="eliminandoNotaPendienteId === c.id" @click="eliminarNotaPendienteArca(c)">{{ eliminandoNotaPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                             </div>
@@ -526,6 +558,7 @@ const formatNum = (n) => {
                                         <div class="flex justify-end gap-2">
                                             <Link v-if="typeof c.id === 'number'" class="text-indigo-600 hover:text-indigo-800" :href="route('operacion.comprobantes.show', c.id)">Ver</Link>
                                             <span v-else class="text-xs text-gray-400 italic">Pago a cuenta</span>
+                                            <button v-if="esNotaManualSinArca(c)" type="button" class="text-indigo-600 hover:text-indigo-800" @click="abrirVincularNotaArca(c)">Vincular factura para ARCA</button>
                                             <button v-if="puedeAutorizarNotaArca(c)" type="button" class="text-amber-700 hover:text-amber-900 disabled:opacity-50" :disabled="autorizandoNotaArcaId === c.id" @click="autorizarNotaArca(c)">{{ autorizandoNotaArcaId === c.id ? 'Enviando...' : 'Autorizar ARCA' }}</button>
                                             <button v-if="esNotaPendienteArca(c)" type="button" class="text-red-600 hover:text-red-800 disabled:opacity-50" :disabled="eliminandoNotaPendienteId === c.id" @click="eliminarNotaPendienteArca(c)">{{ eliminandoNotaPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                                         </div>
@@ -597,6 +630,35 @@ const formatNum = (n) => {
                 </div>
             </div>
         </div>
+
+        <DialogModal :show="vincularNotaArcaOpen" @close="vincularNotaArcaOpen = false">
+            <template #title>Vincular nota de crédito con ARCA</template>
+            <template #content>
+                <div class="space-y-3">
+                    <p class="text-sm text-gray-700">
+                        Seleccioná la factura fiscal de origen para la nota {{ comprobanteNumero(notaManualParaVincular || {}) }}.
+                        Importe: {{ notaManualParaVincular?.moneda }} {{ formatNum(Math.abs(Number(notaManualParaVincular?.total || 0))) }}.
+                    </p>
+                    <select v-model="vincularNotaForm.comprobante_origen_id" class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                        <option value="">Seleccionar factura autorizada...</option>
+                        <option v-for="factura in facturasOrigenArcaPara(notaManualParaVincular)" :key="factura.id" :value="factura.id">
+                            {{ comprobanteNumero(factura) }} · {{ formatFecha(factura.fecha_emision) }} · {{ factura.moneda }} {{ formatNum(factura.total) }}
+                        </option>
+                    </select>
+                    <InputError :message="vincularNotaForm.errors.comprobante_origen_id" />
+                    <p v-if="notaManualParaVincular && !facturasOrigenArcaPara(notaManualParaVincular).length" class="text-xs text-amber-700">
+                        No hay facturas autorizadas en {{ notaManualParaVincular.moneda }} disponibles para vincular.
+                    </p>
+                    <p class="text-xs text-gray-500">La nota conserva su fecha e importe. Al vincularla, quedará habilitada para autorizar en ARCA.</p>
+                </div>
+            </template>
+            <template #footer>
+                <SecondaryButton :disabled="vincularNotaForm.processing" @click="vincularNotaArcaOpen = false">Cancelar</SecondaryButton>
+                <PrimaryButton class="ms-3" :disabled="vincularNotaForm.processing || !vincularNotaForm.comprobante_origen_id" @click="vincularNotaArca">
+                    {{ vincularNotaForm.processing ? 'Vinculando...' : 'Vincular factura' }}
+                </PrimaryButton>
+            </template>
+        </DialogModal>
 
         <DialogModal :show="emailPreviewOpen" @close="emailPreviewOpen = false">
             <template #title>Vista previa del email</template>
