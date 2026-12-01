@@ -55,7 +55,7 @@ class ComprobanteIndexController extends Controller
                 'pedidos.remitenteCuenta:id,tercero_id',
                 'pedidos.destinatarioCuenta:id,tercero_id',
                 'notasCredito:id,comprobante_origen_id,estado,total',
-                'comprobanteOrigen:id,arca_punto_venta,arca_numero,numero_interno',
+                'comprobanteOrigen:id,arca_punto_venta,arca_numero,numero_interno,arca_tipo_cbte',
             ])
             ->whereIn('empresa_id', $fEmpresaId > 0 ? [$fEmpresaId] : $empresaIds)
             ->orderByDesc('fecha_emision')

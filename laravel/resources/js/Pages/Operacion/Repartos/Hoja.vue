@@ -7,7 +7,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import DialogModal from '@/Components/DialogModal.vue';
 import InputLabel from '@/Components/InputLabel.vue';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
     hoja: Object,
@@ -17,7 +17,17 @@ const props = defineProps({
 });
 
 const page = usePage();
-const flashSuccess = computed(() => page.props.tt?.flash?.success || page.props.flash?.success || null);
+const flashSuccessValue = computed(() => page.props.tt?.flash?.success || page.props.flash?.success || null);
+const flashSuccess = ref(null);
+let flashSuccessTimer = null;
+watch(flashSuccessValue, (message) => {
+    flashSuccess.value = message;
+    if (flashSuccessTimer) clearTimeout(flashSuccessTimer);
+    if (message) flashSuccessTimer = setTimeout(() => { flashSuccess.value = null; }, 4000);
+}, { immediate: true });
+onBeforeUnmount(() => {
+    if (flashSuccessTimer) clearTimeout(flashSuccessTimer);
+});
 const hojaResumen = computed(() => page.props.tt?.flash?.hoja_resumen || page.props.flash?.hoja_resumen || page.props.tt?.hojaResumen || null);
 
 const closeForm = useForm({ confirm: true });

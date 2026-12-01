@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Operacion\Repartos;
 use App\Http\Controllers\Controller;
 use App\Mail\EntregaNotificacionMail;
 use App\Mail\HojaRutaCierreMail;
+use App\Models\Empresa;
 use App\Models\HojaRuta;
 use App\Models\PreRecibo;
 use App\Models\PreReciboAplicacion;
 use App\Models\PreReciboItem;
-use App\Models\Empresa;
 use App\Services\Moneda\TipoCambioResolver;
 use App\Services\WhatsApp\WhatsAppClient;
 use Illuminate\Http\RedirectResponse;
@@ -30,11 +30,9 @@ class HojaRutaCerrarController extends Controller
             return back();
         }
 
-        $created = 0;
-
         $empresa = Empresa::query()->findOrFail($hoja->empresa_id);
 
-        DB::transaction(function () use ($request, $hoja, $empresa, $tipoCambioResolver, &$created) {
+        DB::transaction(function () use ($request, $hoja, $empresa, $tipoCambioResolver) {
             $items = $hoja->items()->with('comprobante')->get();
 
             $grouped = [];
@@ -109,27 +107,16 @@ class HojaRutaCerrarController extends Controller
 
                 $pre->update(['total' => $total]);
 
-                $created++;
             }
 
             $hoja->update(['estado' => 'cerrada']);
         });
 
         // Send notifications after closing (best-effort, outside transaction)
-        $notifResults = $this->enviarNotificaciones($hoja, $empresa);
-
-        $msg = "Hoja cerrada. Pre-recibos generados: $created.";
-        if ($notifResults['email_count'] > 0 || $notifResults['whatsapp_count'] > 0) {
-            $msg .= " Notificaciones: {$notifResults['email_count']} email(s), {$notifResults['whatsapp_count']} WhatsApp(s).";
-        }
-        if (! $notifResults['empresa_email_configurado']) {
-            $msg .= ' Aviso de cierre no enviado: la empresa no tiene email configurado.';
-        } elseif (! $notifResults['empresa_email_enviado']) {
-            $msg .= ' No se pudo enviar el aviso de cierre por email; revisar el log de la aplicación.';
-        }
+        $this->enviarNotificaciones($hoja, $empresa);
 
         return redirect()->route('operacion.repartos.hojas.show', $hoja)
-            ->with('success', $msg);
+            ->with('success', 'Hoja de ruta cerrada.');
     }
 
     private function enviarNotificaciones(HojaRuta $hoja, Empresa $empresa): array

@@ -1,6 +1,6 @@
 <script setup>
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 const props = defineProps({
@@ -17,6 +17,7 @@ const form = useForm({
     destinatario: props.filtros.destinatario || '',
 });
 const selectedItems = ref(new Map());
+let busquedaNombreTimer = null;
 const selectedCount = computed(() => selectedItems.value.size);
 const allVisibleSelected = computed(() => props.pedidos.data.length > 0
     && props.pedidos.data.every((pedido) => selectedItems.value.has(pedido.id)));
@@ -37,16 +38,49 @@ const toggleVisibleSelection = (event) => {
     selectedItems.value = next;
 };
 
+const buildQuery = (desde = props.filtros.desde, hasta = props.filtros.hasta) => ({
+    ...(desde && { desde }),
+    ...(hasta && { hasta }),
+    ...(form.estado && { estado: form.estado }),
+    ...(form.remitente.trim().length >= 3 && { remitente: form.remitente.trim() }),
+    ...(form.destinatario.trim().length >= 3 && { destinatario: form.destinatario.trim() }),
+});
+const buildAppliedQuery = (desde = props.filtros.desde, hasta = props.filtros.hasta) => ({
+    ...(desde && { desde }),
+    ...(hasta && { hasta }),
+    ...(props.filtros.estado && { estado: props.filtros.estado }),
+    ...(props.filtros.remitente && { remitente: props.filtros.remitente }),
+    ...(props.filtros.destinatario && { destinatario: props.filtros.destinatario }),
+});
+
+const aplicarBusqueda = () => {
+    selectedItems.value = new Map();
+    router.get(route('operacion.fletes.index'), buildQuery(), { preserveState: true, preserveScroll: true, replace: true });
+};
+
 const applyFilters = () => {
     selectedItems.value = new Map();
-    router.get(route('operacion.fletes.index'), {
-        ...(form.desde && { desde: form.desde }),
-        ...(form.hasta && { hasta: form.hasta }),
-        ...(form.estado && { estado: form.estado }),
-        ...(form.remitente && { remitente: form.remitente }),
-        ...(form.destinatario && { destinatario: form.destinatario }),
-    }, { preserveState: true, preserveScroll: true, replace: true });
+    router.get(route('operacion.fletes.index'), buildAppliedQuery(form.desde, form.hasta), { preserveState: true, preserveScroll: true, replace: true });
 };
+
+const applyStateFilter = () => aplicarBusqueda();
+
+const scheduleNameSearch = () => {
+    const remitente = form.remitente.trim();
+    const destinatario = form.destinatario.trim();
+    const reachesMinLength = remitente.length >= 3 || destinatario.length >= 3;
+    const clearsAppliedFilter = (props.filtros.remitente && remitente === '')
+        || (props.filtros.destinatario && destinatario === '');
+
+    if (!reachesMinLength && !clearsAppliedFilter) return;
+    if (busquedaNombreTimer) clearTimeout(busquedaNombreTimer);
+    busquedaNombreTimer = setTimeout(aplicarBusqueda, 350);
+};
+
+watch(() => [form.remitente, form.destinatario], scheduleNameSearch);
+onBeforeUnmount(() => {
+    if (busquedaNombreTimer) clearTimeout(busquedaNombreTimer);
+});
 
 const clearFilters = () => {
     selectedItems.value = new Map();
@@ -60,11 +94,7 @@ const goToPage = (url) => {
         const u = new URL(url, window.location.origin);
         const page = u.searchParams.get('page');
         router.get(route('operacion.fletes.index'), {
-            ...(form.desde && { desde: form.desde }),
-            ...(form.hasta && { hasta: form.hasta }),
-            ...(form.estado && { estado: form.estado }),
-            ...(form.remitente && { remitente: form.remitente }),
-            ...(form.destinatario && { destinatario: form.destinatario }),
+            ...buildAppliedQuery(),
             ...(page && { page }),
         }, { preserveState: true, preserveScroll: true });
     } catch {
@@ -141,6 +171,7 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 });
+const esMercaderiaEntregada = (pedido) => ['entregado', 'entregado_con_diferencia'].includes(pedido.estado);
 </script>
 
 <template>
@@ -170,18 +201,18 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                     </div>
                     <div>
                         <label class="block text-[11px] font-medium text-gray-700">Estado</label>
-                        <select v-model="form.estado" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1">
+                        <select v-model="form.estado" @change="applyStateFilter" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1">
                             <option value="">Todos</option>
                             <option v-for="e in estados" :key="e" :value="e">{{ estadoLabel(e) }}</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-[11px] font-medium text-gray-700">Remitente</label>
-                        <input v-model="form.remitente" type="text" placeholder="Buscar..." class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1" />
+                        <input v-model="form.remitente" type="text" placeholder="Desde 3 caracteres..." class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1" />
                     </div>
                     <div>
                         <label class="block text-[11px] font-medium text-gray-700">Destinatario</label>
-                        <input v-model="form.destinatario" type="text" placeholder="Buscar..." class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1" />
+                        <input v-model="form.destinatario" type="text" placeholder="Desde 3 caracteres..." class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1" />
                     </div>
                     <div class="flex gap-1 items-end">
                         <button type="button" class="inline-flex items-center px-3 py-1 bg-gray-100 border border-gray-200 rounded-md text-xs text-gray-800 hover:bg-gray-200" @click="applyFilters">Aplicar</button>
@@ -211,7 +242,7 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="p in pedidos.data" :key="p.id" class="hover:bg-gray-50 leading-none">
+                            <tr v-for="p in pedidos.data" :key="p.id" :class="esMercaderiaEntregada(p) ? 'flete-entregado' : 'hover:bg-gray-50'" class="leading-none">
                                 <td class="px-1 py-0.5 text-center"><input type="checkbox" class="size-3.5 rounded border-gray-300 text-indigo-600" :checked="selectedItems.has(p.id)" :aria-label="`Seleccionar flete ${p.comprobante_arca_numero || p.id}`" @change="toggleSelection(p, $event.target.checked)" /></td>
                                 <td class="px-1 py-0.5 text-[10px] font-mono text-gray-900 whitespace-nowrap">{{ p.comprobante_arca_numero || '—' }}</td>
                                 <td class="px-1 py-0.5 text-[10px] text-gray-700 max-w-[90px] truncate" :title="p.empresa">{{ p.empresa || '—' }}</td>
@@ -257,6 +288,13 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
         </div>
     </AppLayout>
 </template>
+
+<style scoped>
+.flete-entregado td:not(:first-child) {
+    color: #15803d;
+    text-decoration: line-through;
+}
+</style>
 
 <script>
 export default {
