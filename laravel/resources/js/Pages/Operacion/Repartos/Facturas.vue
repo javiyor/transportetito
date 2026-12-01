@@ -9,7 +9,7 @@ import DialogModal from '@/Components/DialogModal.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
     zonas: Array,
@@ -32,10 +32,12 @@ const filterForm = useForm({
 });
 
 const entregaSearch = ref('');
+const entregaSearchInput = ref(null);
+const listaFacturasRef = ref(null);
 
 const filteredFacturas = computed(() => {
-    if (!entregaSearch.value) return props.facturas;
-    const q = entregaSearch.value.toLowerCase();
+    const q = entregaSearch.value.trim().toLocaleLowerCase();
+    if (q.length < 3) return props.facturas;
     return props.facturas.filter(f => {
         const rs = (f.entrega_cuenta?.tercero?.razon_social || '').toLowerCase();
         const cuit = (f.entrega_cuenta?.tercero?.cuit || '').toLowerCase();
@@ -43,6 +45,36 @@ const filteredFacturas = computed(() => {
         return rs.includes(q) || cuit.includes(q) || id.includes(q);
     });
 });
+const todasVisiblesSeleccionadas = computed(() => filteredFacturas.value.length > 0
+    && filteredFacturas.value.every((factura) => filterForm.comprobante_ids.some((id) => String(id) === String(factura.id))));
+
+const enfocarBuscadorDestinatario = () => {
+    if (showCreateModal.value) return;
+    entregaSearchInput.value?.focus();
+    entregaSearchInput.value?.select();
+};
+
+const volverAlListado = () => {
+    entregaSearchInput.value?.blur();
+    const checkbox = [...(listaFacturasRef.value?.querySelectorAll('input[type="checkbox"]') || [])]
+        .find((element) => element.getClientRects().length > 0);
+    if (checkbox) {
+        checkbox.focus();
+        checkbox.scrollIntoView({ block: 'nearest' });
+    } else {
+        listaFacturasRef.value?.focus();
+    }
+};
+
+const manejarAtajosFacturas = (event) => {
+    if (event.key === 'F4' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        enfocarBuscadorDestinatario();
+    }
+};
+
+onMounted(() => window.addEventListener('keydown', manejarAtajosFacturas));
+onBeforeUnmount(() => window.removeEventListener('keydown', manejarAtajosFacturas));
 
 const createForm = useForm({
     vehiculo_id: '',
@@ -98,7 +130,12 @@ const remitentesDe = (factura) => {
 };
 
 const toggleAll = (checked) => {
-    filterForm.comprobante_ids = checked ? props.facturas.map((f) => f.id) : [];
+    const visibles = new Set(filteredFacturas.value.map((factura) => String(factura.id)));
+    const seleccionados = filterForm.comprobante_ids.filter((id) => !visibles.has(String(id)));
+    if (checked) {
+        seleccionados.push(...filteredFacturas.value.map((factura) => factura.id));
+    }
+    filterForm.comprobante_ids = [...new Map(seleccionados.map((id) => [String(id), id])).values()];
 };
 
 const ordenDe = (id) => {
@@ -157,8 +194,8 @@ const ordenDe = (id) => {
                         </select>
                     </div>
                     <div>
-                        <div class="text-[11px] font-medium text-gray-700 mb-0.5">Entrega</div>
-                        <input v-model="entregaSearch" type="text" placeholder="CUIT/nombre/ID" class="block w-full border-gray-300 rounded-md shadow-sm text-xs py-1" />
+                        <div class="text-[11px] font-medium text-gray-700 mb-0.5">Destinatario <kbd class="ml-1 rounded border border-gray-300 px-1 text-[9px]">F4</kbd></div>
+                        <input ref="entregaSearchInput" v-model="entregaSearch" @keydown.tab.prevent="volverAlListado" type="text" placeholder="Buscar desde 3 caracteres (CUIT/nombre/ID)" class="block w-full border-gray-300 rounded-md shadow-sm text-xs py-1" />
                     </div>
                     <div class="flex items-end justify-end">
                         <SecondaryButton type="button" class="!text-xs !py-1" @click="applyFilters">Aplicar</SecondaryButton>
@@ -166,7 +203,7 @@ const ordenDe = (id) => {
                 </div>
             </div>
 
-            <div class="bg-white shadow sm:rounded-lg overflow-hidden">
+            <div ref="listaFacturasRef" tabindex="-1" class="bg-white shadow sm:rounded-lg overflow-hidden">
                 <div class="p-2 border-b border-gray-200 flex items-center justify-between gap-4">
                     <div>
                         <h3 class="text-xs font-semibold text-gray-900 uppercase tracking-wider">Comprobantes emitidos (listas) — {{ filteredFacturas.length }} de {{ facturas.length }}</h3>
@@ -178,7 +215,7 @@ const ordenDe = (id) => {
                 </div>
 
                 <div class="space-y-1 p-1 sm:hidden">
-                    <div v-for="f in filteredFacturas" :key="f.id" class="rounded-lg border border-gray-200 bg-white p-1.5 relative">
+                    <div v-for="f in filteredFacturas" :key="f.id" data-factura-row class="rounded-lg border border-gray-200 bg-white p-1.5 relative">
                         <div v-if="ordenDe(f.id)" class="absolute -top-1 -left-1 bg-indigo-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">{{ ordenDe(f.id) }}</div>
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -221,7 +258,7 @@ const ordenDe = (id) => {
                         <thead class="bg-gray-50">
                             <tr>
                                 <th class="px-1 py-1 text-left text-[10px] font-medium text-gray-500 uppercase tracking-wider">
-                                    <input type="checkbox" :checked="filterForm.comprobante_ids.length === filteredFacturas.length && filteredFacturas.length" @change="toggleAll($event.target.checked)" />
+                                    <input type="checkbox" :checked="todasVisiblesSeleccionadas" @change="toggleAll($event.target.checked)" />
                                 </th>
                                 <th class="px-1 py-1 text-center text-[10px] font-medium text-gray-500 uppercase tracking-wider">#</th>
                                 <th class="px-1 py-1 text-left text-[10px] font-medium text-gray-500 uppercase tracking-wider">Nro. ARCA</th>
@@ -234,7 +271,7 @@ const ordenDe = (id) => {
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="f in filteredFacturas" :key="f.id" class="hover:bg-gray-50 leading-none">
+                            <tr v-for="f in filteredFacturas" :key="f.id" data-factura-row class="hover:bg-gray-50 leading-none">
                                 <td class="px-1 py-0.5 whitespace-nowrap">
                                     <Checkbox v-model:checked="filterForm.comprobante_ids" :value="f.id" />
                                 </td>
