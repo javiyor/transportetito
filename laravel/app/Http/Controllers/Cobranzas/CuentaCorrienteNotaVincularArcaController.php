@@ -60,6 +60,7 @@ class CuentaCorrienteNotaVincularArcaController extends Controller
             }
 
             $creditosEmitidos = (float) $origen->notasCredito()
+                ->where('tipo', 'like', 'nota_credito%')
                 ->where('estado', '!=', 'anulada')
                 ->sum(DB::raw('ABS(total)'));
             $saldoAcreditable = round(abs((float) $origen->total) - $creditosEmitidos, 2);

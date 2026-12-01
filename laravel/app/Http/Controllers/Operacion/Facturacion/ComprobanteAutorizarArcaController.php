@@ -42,7 +42,7 @@ class ComprobanteAutorizarArcaController extends Controller
         }
 
         if (! $request->user()->hasAnyRole(['facturacion', 'admin'])
-            && (string) $comprobante->tipo !== 'nota_credito_interna') {
+            && ! in_array((string) $comprobante->tipo, ['nota_credito_interna', 'nota_debito_interna'], true)) {
             abort(403);
         }
 

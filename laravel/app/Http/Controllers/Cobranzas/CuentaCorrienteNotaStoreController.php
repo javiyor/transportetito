@@ -63,14 +63,17 @@ class CuentaCorrienteNotaStoreController extends Controller
                     ]);
                 }
 
-                $creditosEmitidos = (float) $origen->notasCredito()
-                    ->where('estado', '!=', 'anulada')
-                    ->sum(DB::raw('ABS(total)'));
-                $saldoAcreditable = round(abs((float) $origen->total) - $creditosEmitidos, 2);
-                if ((float) $data['importe'] > $saldoAcreditable + 0.001) {
-                    throw ValidationException::withMessages([
-                        'importe' => 'El importe supera el saldo disponible de la factura de origen.',
-                    ]);
+                if ($data['tipo'] === 'nota_credito_manual') {
+                    $creditosEmitidos = (float) $origen->notasCredito()
+                        ->where('tipo', 'like', 'nota_credito%')
+                        ->where('estado', '!=', 'anulada')
+                        ->sum(DB::raw('ABS(total)'));
+                    $saldoAcreditable = round(abs((float) $origen->total) - $creditosEmitidos, 2);
+                    if ((float) $data['importe'] > $saldoAcreditable + 0.001) {
+                        throw ValidationException::withMessages([
+                            'importe' => 'El importe supera el saldo disponible de la factura de origen.',
+                        ]);
+                    }
                 }
             }
 
@@ -89,11 +92,40 @@ class CuentaCorrienteNotaStoreController extends Controller
             $detalle['cotizacion'] = $cotizacion;
             $detalle['manual'] = true;
             if ($origen) {
-                $detalle['nota_credito_de'] = $origen->id;
-                $detalle['importe_nota_credito'] = (float) $data['importe'];
+                if ($data['tipo'] === 'nota_credito_manual') {
+                    $detalle['nota_credito_de'] = $origen->id;
+                    $detalle['importe_nota_credito'] = (float) $data['importe'];
+                } else {
+                    $detalle['nota_debito_de'] = $origen->id;
+                    $detalle['motivo_nota_debito'] = $data['motivo'];
+                    $calculoOrigen = (array) ($detalle['calculo'] ?? []);
+                    $totalOrigen = abs((float) ($calculoOrigen['total'] ?? $origen->total));
+                    $proporcion = $totalOrigen > 0 ? (float) $data['importe'] / $totalOrigen : 1;
+                    $calculoOrigen['total'] = (float) $data['importe'];
+                    $calculoOrigen['subtotal_gravado'] = round(abs((float) ($calculoOrigen['subtotal_gravado'] ?? $origen->subtotal ?? 0)) * $proporcion, 2);
+                    $calculoOrigen['iva'] = round(abs((float) ($calculoOrigen['iva'] ?? $origen->iva_total ?? 0)) * $proporcion, 2);
+                    $calculoOrigen['tributos_total'] = round(abs((float) ($calculoOrigen['tributos_total'] ?? $origen->tributos_total ?? 0)) * $proporcion, 2);
+                    $detalle['calculo'] = $calculoOrigen;
+                }
             }
 
-            $tipo = $origen ? 'nota_credito_interna' : $data['tipo'];
+            $tipo = $origen
+                ? ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito_interna' : 'nota_debito_interna')
+                : $data['tipo'];
+            $tipoMovimiento = $origen
+                ? ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito' : 'nota_debito')
+                : $data['tipo'];
+            $calculoNota = (array) data_get($detalle, 'calculo', []);
+            $subtotalNota = null;
+            $ivaNota = null;
+            $tributosNota = null;
+            if ($origen) {
+                $totalOrigen = abs((float) ($calculoNota['total'] ?? $origen->total));
+                $proporcion = $totalOrigen > 0 ? abs((float) $data['importe']) / $totalOrigen : 0;
+                $subtotalNota = round(abs((float) ($calculoNota['subtotal_gravado'] ?? $origen->subtotal ?? 0)) * $proporcion, 2);
+                $ivaNota = round(abs((float) ($calculoNota['iva'] ?? $origen->iva_total ?? 0)) * $proporcion, 2);
+                $tributosNota = round(abs((float) ($calculoNota['tributos_total'] ?? $origen->tributos_total ?? 0)) * $proporcion, 2);
+            }
             $comprobante = Comprobante::query()->create([
                 'empresa_id' => $cuenta->empresa_id,
                 'deposito_id' => $origen?->deposito_id,
@@ -103,6 +135,9 @@ class CuentaCorrienteNotaStoreController extends Controller
                 'estado' => 'emitida',
                 'moneda' => $data['moneda'],
                 'total' => $signed,
+                'subtotal' => $subtotalNota,
+                'iva_total' => $ivaNota,
+                'tributos_total' => $tributosNota,
                 'fecha_emision' => $data['fecha'],
                 'comprobante_origen_id' => $origen?->id,
                 'motivo' => $data['motivo'],
@@ -114,7 +149,7 @@ class CuentaCorrienteNotaStoreController extends Controller
                 'empresa_id' => $cuenta->empresa_id,
                 'tercero_cuenta_id' => $cuenta->id,
                 'fecha' => $data['fecha'],
-                'tipo' => $data['tipo'],
+                'tipo' => $tipoMovimiento,
                 'moneda' => $data['moneda'],
                 'cotizacion_ars' => $cotizacion['tasa_ars'],
                 'importe_signed' => $signed,

@@ -64,6 +64,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
 
         $totalOrigen = round(abs((float) $comprobante->total), 2);
         $creditoYaEmitido = round((float) $comprobante->notasCredito
+            ->filter(fn (Comprobante $nota) => str_starts_with((string) $nota->tipo, 'nota_credito'))
             ->where('estado', '!=', 'anulada')
             ->sum(fn (Comprobante $nota) => abs((float) $nota->total)), 2);
         $saldoDisponible = round($totalOrigen - $creditoYaEmitido, 2);
@@ -74,6 +75,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
         }
 
         $ncPendienteMismoSaldo = $comprobante->notasCredito
+            ->filter(fn (Comprobante $nota) => str_starts_with((string) $nota->tipo, 'nota_credito'))
             ->where('estado', '!=', 'anulada')
             ->first(fn (Comprobante $nota) => ! $nota->arca_cae && round(abs((float) $nota->total), 2) === $saldoDisponible);
 

@@ -89,6 +89,20 @@ const esNotaPendienteArca = (comprobante) => {
         && (!!comprobante.requiere_autorizacion_arca || ['nota_credito_manual', 'nota_debito_manual'].includes(tipo))
         && !comprobante.arca_cae;
 };
+const comprobanteConMotivoArca = ref(null);
+const motivoArcaOpen = ref(false);
+const tieneMotivoArca = (comprobante) => {
+    const resultado = String(comprobante?.arca_resultado || '').toUpperCase();
+
+    return !comprobante?.arca_cae
+        && (!!comprobante?.arca_error || resultado === 'R' || resultado === 'ERROR');
+};
+const abrirMotivoArca = (comprobante) => {
+    comprobanteConMotivoArca.value = comprobante;
+    motivoArcaOpen.value = true;
+};
+const motivoArcaTexto = (comprobante) => comprobante?.arca_error
+    || `ARCA respondió con resultado ${comprobante?.arca_resultado || 'R'}, sin detallar la causa.`;
 const esNotaManualSinArca = (comprobante) => comprobante?.tipo === 'nota_credito_manual'
     && comprobante.estado !== 'anulada'
     && !comprobante.arca_cae
@@ -239,7 +253,7 @@ const submitNota = () => notaForm.post(route('cobranzas.ctacte.notas.store', pro
     onSuccess: () => { comprobantesOpen.value = true; },
 });
 const cambiarTipoNota = () => {
-    if (notaForm.tipo !== 'nota_credito_manual') notaForm.comprobante_origen_id = '';
+    if (!['nota_credito_manual', 'nota_debito_manual'].includes(notaForm.tipo)) notaForm.comprobante_origen_id = '';
 };
 const autorizandoNotaArcaId = ref(null);
 const autorizarNotaArca = (comprobante) => {
@@ -253,7 +267,7 @@ const autorizarNotaArca = (comprobante) => {
     });
 };
 const puedeAutorizarNotaArca = (comprobante) => puedeAutorizarNotasArca.value
-    && comprobante.tipo === 'nota_credito_interna'
+    && ['nota_credito_interna', 'nota_debito_interna'].includes(comprobante.tipo)
     && esNotaPendienteArca(comprobante)
     && !!comprobante.comprobante_origen?.arca_tipo_cbte;
 const enviarPendientesPorEmail = () => {
@@ -372,8 +386,10 @@ const formatNum = (n) => {
                                     <span class="min-w-0 truncate text-xs" :class="c.is_credit ? 'text-green-600' : 'text-gray-700'">{{ tipoLabel(c.tipo) }} {{ comprobanteNumero(c) }} <span class="text-[10px] text-gray-400">{{ formatFecha(c.fecha_emision) }}</span></span>
                                     <span class="min-w-0 truncate text-xs text-gray-600" :title="c.remitente || ''">{{ c.remitente || '—' }}</span>
                                     <span class="whitespace-nowrap text-right font-mono text-xs tabular-nums" :class="c.is_credit ? 'font-medium text-green-600' : 'text-gray-700'">{{ c.moneda }} {{ formatNum(c.pendiente ?? c.total) }}</span>
-                                    <button v-if="esNotaPendienteArca(c)" type="button" class="text-[10px] text-red-600 hover:text-red-800 disabled:opacity-50" :disabled="eliminandoNotaPendienteId === c.id" @click="eliminarNotaPendienteArca(c)">{{ eliminandoNotaPendienteId === c.id ? '...' : 'Eliminar' }}</button>
-                                    <span v-else></span>
+                                    <div class="flex items-center justify-end gap-2">
+                                        <button v-if="tieneMotivoArca(c)" type="button" class="text-[10px] text-amber-700 hover:text-amber-900 underline" @click="abrirMotivoArca(c)">Motivo ARCA</button>
+                                        <button v-if="esNotaPendienteArca(c)" type="button" class="text-[10px] text-red-600 hover:text-red-800 disabled:opacity-50" :disabled="eliminandoNotaPendienteId === c.id" @click="eliminarNotaPendienteArca(c)">{{ eliminandoNotaPendienteId === c.id ? '...' : 'Eliminar' }}</button>
+                                    </div>
                                 </div>
                             </div>
                             <div v-if="!comprobantesPendientes.length" class="text-xs text-gray-400 py-0.5">Sin comprobantes pendientes</div>
@@ -487,7 +503,7 @@ const formatNum = (n) => {
                             <InputError :message="notaForm.errors.importe" />
                             <TextInput v-model="notaForm.motivo" type="text" class="block w-full text-xs" placeholder="Motivo" />
                             <InputError :message="notaForm.errors.motivo" />
-                            <div v-if="notaForm.tipo === 'nota_credito_manual'" class="space-y-1">
+                            <div v-if="['nota_credito_manual', 'nota_debito_manual'].includes(notaForm.tipo)" class="space-y-1">
                                 <label class="block text-xs font-medium text-gray-700">Factura origen (opcional para autorizar en ARCA)</label>
                                 <select v-model="notaForm.comprobante_origen_id" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
                                     <option value="">Sin factura origen (nota interna)</option>
@@ -535,6 +551,7 @@ const formatNum = (n) => {
                             <div class="flex flex-col items-end gap-1">
                                 <Link v-if="typeof c.id === 'number'" class="text-xs text-indigo-600 hover:text-indigo-800" :href="route('operacion.comprobantes.show', c.id)">Ver</Link>
                                 <span v-else class="text-xs text-gray-400 italic">Pago a cuenta</span>
+                                <button v-if="tieneMotivoArca(c)" type="button" class="text-[10px] text-amber-700 hover:text-amber-900 underline" @click="abrirMotivoArca(c)">Ver motivo ARCA</button>
                                 <button v-if="esNotaManualSinArca(c)" type="button" class="text-[10px] text-indigo-600 hover:text-indigo-800" @click="abrirVincularNotaArca(c)">Vincular factura para ARCA</button>
                                 <button v-if="puedeAutorizarNotaArca(c)" type="button" class="text-[10px] text-amber-700 hover:text-amber-900 disabled:opacity-50" :disabled="autorizandoNotaArcaId === c.id" @click="autorizarNotaArca(c)">{{ autorizandoNotaArcaId === c.id ? 'Enviando...' : 'Autorizar ARCA' }}</button>
                                 <button v-if="esNotaPendienteArca(c)" type="button" class="text-[10px] text-red-600 hover:text-red-800 disabled:opacity-50" :disabled="eliminandoNotaPendienteId === c.id" @click="eliminarNotaPendienteArca(c)">{{ eliminandoNotaPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
@@ -558,6 +575,7 @@ const formatNum = (n) => {
                                         <div class="flex justify-end gap-2">
                                             <Link v-if="typeof c.id === 'number'" class="text-indigo-600 hover:text-indigo-800" :href="route('operacion.comprobantes.show', c.id)">Ver</Link>
                                             <span v-else class="text-xs text-gray-400 italic">Pago a cuenta</span>
+                                            <button v-if="tieneMotivoArca(c)" type="button" class="text-amber-700 hover:text-amber-900 underline" @click="abrirMotivoArca(c)">Ver motivo ARCA</button>
                                             <button v-if="esNotaManualSinArca(c)" type="button" class="text-indigo-600 hover:text-indigo-800" @click="abrirVincularNotaArca(c)">Vincular factura para ARCA</button>
                                             <button v-if="puedeAutorizarNotaArca(c)" type="button" class="text-amber-700 hover:text-amber-900 disabled:opacity-50" :disabled="autorizandoNotaArcaId === c.id" @click="autorizarNotaArca(c)">{{ autorizandoNotaArcaId === c.id ? 'Enviando...' : 'Autorizar ARCA' }}</button>
                                             <button v-if="esNotaPendienteArca(c)" type="button" class="text-red-600 hover:text-red-800 disabled:opacity-50" :disabled="eliminandoNotaPendienteId === c.id" @click="eliminarNotaPendienteArca(c)">{{ eliminandoNotaPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
@@ -630,6 +648,23 @@ const formatNum = (n) => {
                 </div>
             </div>
         </div>
+
+        <DialogModal :show="motivoArcaOpen" @close="motivoArcaOpen = false">
+            <template #title>Respuesta de ARCA</template>
+            <template #content>
+                <div v-if="comprobanteConMotivoArca" class="space-y-3 text-sm">
+                    <p class="text-gray-700">
+                        {{ tipoLabel(comprobanteConMotivoArca.tipo) }} {{ comprobanteNumero(comprobanteConMotivoArca) }}
+                        · {{ formatFecha(comprobanteConMotivoArca.fecha_emision) }}
+                    </p>
+                    <div class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800 whitespace-pre-wrap break-words">{{ motivoArcaTexto(comprobanteConMotivoArca) }}</div>
+                    <p v-if="comprobanteConMotivoArca.arca_resultado" class="text-xs text-gray-500">Resultado: {{ comprobanteConMotivoArca.arca_resultado }}</p>
+                </div>
+            </template>
+            <template #footer>
+                <PrimaryButton @click="motivoArcaOpen = false">Cerrar</PrimaryButton>
+            </template>
+        </DialogModal>
 
         <DialogModal :show="vincularNotaArcaOpen" @close="vincularNotaArcaOpen = false">
             <template #title>Vincular nota de crédito con ARCA</template>

@@ -44,7 +44,7 @@ const tipoSeleccionado = computed(() => {
 
 const discrimina = computed(() => tipoSeleccionado.value?.discrimina ?? false);
 const requiereFacturaOrigenArca = computed(() => !form.arca_cae
-    && ['2', '3', '7', '8', '12', '13', '20', '21', '35', '36', '52', '53', '202', '203'].includes(String(form.arca_tipo_cbte)));
+    && ['2', '3', '7', '8', '12', '13', '202', '203'].includes(String(form.arca_tipo_cbte)));
 const facturasOrigenDisponibles = computed(() => (props.facturasOrigen || []).filter((factura) =>
     String(factura.facturar_cuenta_id) === String(form.facturar_cuenta_id)
     && factura.moneda === form.moneda));

@@ -134,6 +134,7 @@ class ManualInvoiceStoreController extends Controller
 
                 if ($esNotaCredito) {
                     $creditosEmitidos = (float) $origen->notasCredito()
+                        ->where('tipo', 'like', 'nota_credito%')
                         ->where('estado', '!=', 'anulada')
                         ->sum(DB::raw('ABS(total)'));
                     if ((float) $data['total'] > abs((float) $origen->total) - $creditosEmitidos + 0.001) {

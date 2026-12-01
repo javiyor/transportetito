@@ -54,7 +54,7 @@ class ComprobanteIndexController extends Controller
                 'pedidos.destinatario:id,razon_social,cuit',
                 'pedidos.remitenteCuenta:id,tercero_id',
                 'pedidos.destinatarioCuenta:id,tercero_id',
-                'notasCredito:id,comprobante_origen_id,estado,total',
+                'notasCredito:id,comprobante_origen_id,tipo,estado,total',
                 'comprobanteOrigen:id,arca_punto_venta,arca_numero,numero_interno,arca_tipo_cbte,total,subtotal,iva_total,tributos_total',
             ])
             ->whereIn('empresa_id', $fEmpresaId > 0 ? [$fEmpresaId] : $empresaIds)
@@ -120,6 +120,7 @@ class ComprobanteIndexController extends Controller
 
         $comprobantes->through(function (Comprobante $comprobante) use ($arcaTipos, $motivosAutorizacion, $empresaId, $fechasEntrega) {
             $creditoEmitido = round((float) $comprobante->notasCredito
+                ->filter(fn (Comprobante $nota) => str_starts_with((string) $nota->tipo, 'nota_credito'))
                 ->where('estado', '!=', 'anulada')
                 ->sum(fn (Comprobante $nota) => abs((float) $nota->total)), 2);
             $cuentaFacturadaId = (int) ($comprobante->facturar_cuenta_id ?? 0);

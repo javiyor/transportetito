@@ -45,6 +45,7 @@ class ComprobanteShowController extends Controller
         ]);
 
         $creditoEmitido = round((float) $comprobante->notasCredito
+            ->filter(fn (Comprobante $nota) => str_starts_with((string) $nota->tipo, 'nota_credito'))
             ->where('estado', '!=', 'anulada')
             ->sum(fn (Comprobante $nota) => abs((float) $nota->total)), 2);
         $saldoAcreditable = round(max(0, abs((float) $comprobante->total) - $creditoEmitido), 2);

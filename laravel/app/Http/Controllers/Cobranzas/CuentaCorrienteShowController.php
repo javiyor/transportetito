@@ -87,7 +87,7 @@ class CuentaCorrienteShowController extends Controller
             ->orderByDesc('fecha_emision')
             ->orderByDesc('numero_interno')
             ->orderByDesc('id')
-            ->get(['id', 'tipo', 'estado', 'moneda', 'total', 'subtotal', 'iva_total', 'tributos_total', 'fecha_emision', 'arca_cae', 'arca_tipo_cbte', 'requiere_autorizacion_arca', 'arca_punto_venta', 'arca_numero', 'numero_interno', 'comprobante_origen_id']);
+            ->get(['id', 'tipo', 'estado', 'moneda', 'total', 'subtotal', 'iva_total', 'tributos_total', 'fecha_emision', 'arca_cae', 'arca_tipo_cbte', 'arca_error', 'arca_resultado', 'requiere_autorizacion_arca', 'arca_punto_venta', 'arca_numero', 'numero_interno', 'comprobante_origen_id']);
 
         $entregas = HojaRutaItem::query()
             ->whereIn('comprobante_id', $comprobantesRawDesc->pluck('id'))
