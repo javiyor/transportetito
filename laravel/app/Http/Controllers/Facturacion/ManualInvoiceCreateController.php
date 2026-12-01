@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Facturacion;
 
 use App\Http\Controllers\Controller;
+use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\TerceroCuenta;
 use Illuminate\Http\Request;
@@ -23,6 +24,19 @@ class ManualInvoiceCreateController extends Controller
             ->with('tercero:id,razon_social,cuit,condicion_iva')
             ->orderBy('nombre_cuenta')
             ->get(['id', 'tercero_id', 'nombre_cuenta', 'email']);
+
+        $facturasOrigen = Comprobante::query()
+            ->where('empresa_id', $empresaId)
+            ->whereIn('tipo', [
+                'factura_interna', 'factura_a', 'factura_b', 'factura_c',
+                'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
+            ])
+            ->where('estado', 'emitida')
+            ->whereNotNull('arca_cae')
+            ->where('arca_cae', '!=', '')
+            ->orderByDesc('fecha_emision')
+            ->orderByDesc('id')
+            ->get(['id', 'facturar_cuenta_id', 'tipo', 'moneda', 'total', 'fecha_emision', 'arca_tipo_cbte', 'arca_punto_venta', 'arca_numero']);
 
         $arcaTipos = [
             ['codigo' => 1,  'descripcion' => 'Factura A',                          'discrimina' => true],
@@ -45,17 +59,18 @@ class ManualInvoiceCreateController extends Controller
             ['codigo' => 34, 'descripcion' => 'Factura M (Monotributo)',            'discrimina' => false],
             ['codigo' => 35, 'descripcion' => 'Nota de Débito M',                   'discrimina' => false],
             ['codigo' => 36, 'descripcion' => 'Nota de Crédito M',                  'discrimina' => false],
-            ['codigo' => 51, 'descripcion' => 'Factura de Crédito Electrónica',     'discrimina' => true],
-            ['codigo' => 52, 'descripcion' => 'Nota de Débito FCE',                 'discrimina' => true],
-            ['codigo' => 53, 'descripcion' => 'Nota de Crédito FCE',                'discrimina' => true],
-            ['codigo' => 201,'descripcion' => 'Factura Crédito MiPyMEs (FCE)',      'discrimina' => true],
-            ['codigo' => 202,'descripcion' => 'Nota de Débito FCE MiPyMEs',        'discrimina' => true],
-            ['codigo' => 203,'descripcion' => 'Nota de Crédito FCE MiPyMEs',       'discrimina' => true],
+            ['codigo' => 51, 'descripcion' => 'Factura M',                           'discrimina' => false],
+            ['codigo' => 52, 'descripcion' => 'Nota de Débito M',                   'discrimina' => false],
+            ['codigo' => 53, 'descripcion' => 'Nota de Crédito M',                  'discrimina' => false],
+            ['codigo' => 201, 'descripcion' => 'Factura Crédito MiPyMEs (FCE)',      'discrimina' => true],
+            ['codigo' => 202, 'descripcion' => 'Nota de Débito FCE MiPyMEs',        'discrimina' => true],
+            ['codigo' => 203, 'descripcion' => 'Nota de Crédito FCE MiPyMEs',       'discrimina' => true],
         ];
 
         return Inertia::render('Facturacion/Manual/Create', [
             'empresa' => $empresa,
             'cuentas' => $cuentas,
+            'facturasOrigen' => $facturasOrigen,
             'arcaTipos' => $arcaTipos,
         ]);
     }

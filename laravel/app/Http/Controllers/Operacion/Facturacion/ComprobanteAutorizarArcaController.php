@@ -19,6 +19,24 @@ class ComprobanteAutorizarArcaController extends Controller
         $empresaId = (int) $request->user()->current_empresa_id;
         abort_unless((int) $comprobante->empresa_id === $empresaId, 404);
 
+        $tipoArcaManual = (string) ($comprobante->arca_tipo_cbte ?: data_get($comprobante->detalle_facturacion, 'arca_tipo_solicitado', ''));
+        $esCargaManualPendiente = (string) $comprobante->tipo === 'factura_manual'
+            && (bool) data_get($comprobante->detalle_facturacion, 'manual')
+            && ! $comprobante->arca_cae
+            && in_array($tipoArcaManual, ['1', '6', '11', '201', '206', '211', 'FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'], true);
+        if ($esCargaManualPendiente) {
+            abort_unless($request->user()->hasAnyRole(['facturacion', 'admin']), 403);
+
+            $detalle = (array) ($comprobante->detalle_facturacion ?? []);
+            $detalle['disponible_para_hoja_ruta_solicitada'] = (bool) ($comprobante->disponible_para_hoja_ruta ?? true);
+            $comprobante->forceFill([
+                'tipo' => 'factura_interna',
+                'requiere_autorizacion_arca' => true,
+                'disponible_para_hoja_ruta' => false,
+                'detalle_facturacion' => $detalle,
+            ])->save();
+        }
+
         if (! in_array((string) $comprobante->tipo, ['factura_interna', 'nota_credito_interna', 'nota_debito_interna'], true)) {
             return back()->with('flash.error', 'Este comprobante no es fiscal para autorizar en ARCA.');
         }
@@ -87,6 +105,15 @@ class ComprobanteAutorizarArcaController extends Controller
         }
 
         $comprobante->refresh();
+
+        if ((string) $comprobante->tipo === 'factura_interna'
+            && (bool) data_get($comprobante->detalle_facturacion, 'manual')
+            && $comprobante->arca_cae) {
+            $detalleFacturacion = $comprobante->detalle_facturacion ?? [];
+            $disponibleSolicitado = (bool) ($detalleFacturacion['disponible_para_hoja_ruta_solicitada'] ?? false);
+            $comprobante->forceFill(['disponible_para_hoja_ruta' => $disponibleSolicitado])->save();
+            $comprobante->refresh();
+        }
 
         $emailEnviado = false;
         $emailError = null;

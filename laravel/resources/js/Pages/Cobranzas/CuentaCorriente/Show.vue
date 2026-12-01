@@ -86,7 +86,7 @@ const esNotaPendienteArca = (comprobante) => {
     const tipo = String(comprobante?.tipo || '');
     return (tipo.startsWith('nota_credito') || tipo.startsWith('nota_debito'))
         && comprobante.estado !== 'anulada'
-        && (!!comprobante.requiere_autorizacion_arca || tipo === 'nota_credito_manual')
+        && (!!comprobante.requiere_autorizacion_arca || ['nota_credito_manual', 'nota_debito_manual'].includes(tipo))
         && !comprobante.arca_cae;
 };
 const esNotaManualSinArca = (comprobante) => comprobante?.tipo === 'nota_credito_manual'
@@ -118,8 +118,8 @@ const vincularNotaArca = () => {
 };
 const eliminarNotaPendienteArca = (comprobante) => {
     if (!esNotaPendienteArca(comprobante) || eliminandoNotaPendienteId.value) return;
-    const mensaje = comprobante.tipo === 'nota_credito_manual'
-        ? `¿Eliminar la nota de crédito manual ${comprobanteNumero(comprobante)}? Se quitará también de la cuenta corriente.`
+    const mensaje = ['nota_credito_manual', 'nota_debito_manual'].includes(comprobante.tipo)
+        ? `¿Eliminar la ${tipoLabel(comprobante.tipo)} ${comprobanteNumero(comprobante)}? Se quitará también de la cuenta corriente.`
         : `¿Eliminar la ${tipoLabel(comprobante.tipo)} ${comprobanteNumero(comprobante)} pendiente de autorización ARCA?`;
     if (!window.confirm(mensaje)) return;
 

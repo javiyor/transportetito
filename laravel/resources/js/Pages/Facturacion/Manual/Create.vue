@@ -12,6 +12,7 @@ import InputError from '@/Components/InputError.vue';
 const props = defineProps({
     empresa: Object,
     cuentas: Array,
+    facturasOrigen: Array,
     arcaTipos: Array,
 });
 
@@ -42,6 +43,11 @@ const tipoSeleccionado = computed(() => {
 });
 
 const discrimina = computed(() => tipoSeleccionado.value?.discrimina ?? false);
+const requiereFacturaOrigenArca = computed(() => !form.arca_cae
+    && ['2', '3', '7', '8', '12', '13', '20', '21', '35', '36', '52', '53', '202', '203'].includes(String(form.arca_tipo_cbte)));
+const facturasOrigenDisponibles = computed(() => (props.facturasOrigen || []).filter((factura) =>
+    String(factura.facturar_cuenta_id) === String(form.facturar_cuenta_id)
+    && factura.moneda === form.moneda));
 
 const form = useForm({
     facturar_cuenta_id: '',
@@ -57,6 +63,7 @@ const form = useForm({
     arca_numero: '',
     arca_cae: '',
     arca_cae_vto: '',
+    comprobante_origen_id: '',
     observacion: '',
 });
 
@@ -67,6 +74,7 @@ const submit = () => {
 
 const onTipoChange = (e) => {
     form.arca_tipo_cbte = e.target.value;
+    if (!requiereFacturaOrigenArca.value) form.comprobante_origen_id = '';
     if (!discrimina.value) {
         form.subtotal = '';
         form.iva = '';
@@ -180,6 +188,19 @@ const onTipoChange = (e) => {
                                 <InputError :message="form.errors.arca_cae_vto" />
                             </div>
                         </div>
+                    </div>
+
+                    <div v-if="requiereFacturaOrigenArca" class="border-t border-gray-200 pt-4">
+                        <InputLabel for="comprobante_origen_id" value="Factura de origen para autorizar la nota en ARCA" />
+                        <select id="comprobante_origen_id" v-model="form.comprobante_origen_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                            <option value="">Seleccionar factura autorizada...</option>
+                            <option v-for="factura in facturasOrigenDisponibles" :key="factura.id" :value="factura.id">
+                                {{ factura.arca_punto_venta && factura.arca_numero ? `${factura.arca_punto_venta}-${String(factura.arca_numero).padStart(8, '0')}` : `#${factura.id}` }} · {{ factura.fecha_emision }} · {{ factura.moneda }} {{ factura.total }}
+                            </option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">La factura debe pertenecer al mismo cliente y moneda. La nota quedará pendiente para autorizar en ARCA.</p>
+                        <InputError :message="form.errors.comprobante_origen_id" />
+                        <p v-if="!facturasOrigenDisponibles.length" class="mt-1 text-xs text-amber-700">No hay facturas autorizadas de este cliente y moneda.</p>
                     </div>
 
                     <div v-if="discrimina" class="border-t border-gray-200 pt-4">

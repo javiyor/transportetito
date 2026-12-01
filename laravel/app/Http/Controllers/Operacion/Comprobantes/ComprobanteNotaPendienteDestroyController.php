@@ -101,10 +101,8 @@ class ComprobanteNotaPendienteDestroyController extends Controller
     private function esNotaPendienteArca(Comprobante $comprobante): bool
     {
         $tipo = (string) $comprobante->tipo;
-        $esNotaCreditoManual = $tipo === 'nota_credito_manual';
 
         return (str_starts_with($tipo, 'nota_credito') || str_starts_with($tipo, 'nota_debito'))
-            && ($esNotaCreditoManual || (bool) $comprobante->requiere_autorizacion_arca)
             && ! $comprobante->arca_cae
             && $comprobante->estado !== 'anulada';
     }

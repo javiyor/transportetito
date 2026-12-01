@@ -13,6 +13,7 @@ const props = defineProps({
 });
 const page = usePage();
 const emailEnviandoId = ref(null);
+const eliminandoManualId = ref(null);
 
 const form = useForm({
     tipo: props.filters?.tipo || 'todos',
@@ -37,6 +38,9 @@ const eliminandoPendienteId = ref(null);
 const copiadoArcaId = ref(null);
 const errorReintentoArca = ref('');
 const tipoArcaParaReintento = (comprobante) => comprobante.arca_tipo_opciones?.[0]?.code || comprobante.arca_tipo_reintento || null;
+const esFacturaManualPendienteArca = (comprobante) => comprobante.tipo === 'factura_manual'
+    && !!comprobante.detalle_facturacion?.manual
+    && !comprobante.arca_cae;
 const enviarEmail = (comprobante) => {
     if (!comprobante.email_facturacion || !comprobante.puede_enviar_email) return;
 
@@ -72,9 +76,13 @@ const textoRechazoArca = (comprobante) => comprobante.arca_motivo
 const esNotaPendienteArca = (comprobante) => (String(comprobante.tipo || '').startsWith('nota_credito')
     || String(comprobante.tipo || '').startsWith('nota_debito'))
     && comprobante.estado !== 'anulada'
-    && comprobante.requiere_autorizacion_arca
     && !comprobante.arca_cae;
 const mensajeNotaPendienteArca = (comprobante) => `${String(comprobante.tipo).startsWith('nota_debito') ? 'Nota de débito' : 'Nota de crédito'} pendiente de ARCA; todavía no hay una respuesta de rechazo registrada.`;
+const esCargaManual = (comprobante) => !!comprobante.detalle_facturacion?.manual
+    && !comprobante.arca_cae
+    && !String(comprobante.tipo || '').startsWith('nota_credito')
+    && !String(comprobante.tipo || '').startsWith('nota_debito')
+    && !['nota_credito_interna', 'nota_debito_interna'].includes(comprobante.tipo);
 const eliminarNotaPendienteArca = (comprobante) => {
     if (!esNotaPendienteArca(comprobante) || !comprobante.arca_reintento_permitido || eliminandoPendienteId.value) return;
     if (!window.confirm(`¿Eliminar la ${tipoLabel(comprobante)} ${comprobante.arca_numero ? `${comprobante.arca_punto_venta}-${String(comprobante.arca_numero).padStart(8, '0')}` : `#${comprobante.numero_interno || comprobante.id}`} que todavía no fue autorizada por ARCA?`)) return;
@@ -83,6 +91,19 @@ const eliminarNotaPendienteArca = (comprobante) => {
     router.delete(route('operacion.comprobantes.nota-pendiente.destroy', comprobante.id), {
         preserveScroll: true,
         onFinish: () => { eliminandoPendienteId.value = null; },
+    });
+};
+const eliminarComprobanteManual = (comprobante) => {
+    if (!esCargaManual(comprobante) || !comprobante.arca_reintento_permitido || eliminandoManualId.value) return;
+    const numero = comprobante.arca_punto_venta && comprobante.arca_numero
+        ? `${comprobante.arca_punto_venta}-${String(comprobante.arca_numero).padStart(8, '0')}`
+        : `#${comprobante.numero_interno || comprobante.id}`;
+    if (!window.confirm(`¿Eliminar el comprobante manual ${numero} del sistema y quitar sus referencias asociadas?`)) return;
+
+    eliminandoManualId.value = comprobante.id;
+    router.delete(route('operacion.comprobantes.manual.destroy', comprobante.id), {
+        preserveScroll: true,
+        onFinish: () => { eliminandoManualId.value = null; },
     });
 };
 
@@ -297,13 +318,20 @@ const translateLabel = (label) => {
                                     :disabled="eliminandoPendienteId === c.id"
                                     @click="eliminarNotaPendienteArca(c)"
                                 >{{ eliminandoPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
+                                <button
+                                    v-if="esCargaManual(c) && c.arca_reintento_permitido"
+                                    type="button"
+                                    class="text-xs text-red-700 hover:text-red-900 disabled:opacity-50"
+                                    :disabled="eliminandoManualId === c.id"
+                                    @click="eliminarComprobanteManual(c)"
+                                >{{ eliminandoManualId === c.id ? 'Eliminando...' : 'Eliminar manual' }}</button>
                                 <Link
                                     v-if="c.tipo === 'factura_interna' && c.arca_cae && c.arca_reintento_permitido"
                                     :href="route('operacion.comprobantes.show', c.id) + '#nota-credito'"
                                     class="text-xs text-emerald-700 hover:text-emerald-900"
                                 >N.C.</Link>
-                                <button v-if="c.requiere_autorizacion_arca && !c.arca_cae && tipoArcaParaReintento(c) && c.arca_reintento_permitido" type="button" class="text-xs text-amber-700 hover:text-amber-900" :disabled="reintentandoId === c.id" @click="reintentarArca(c)">{{ reintentandoId === c.id ? 'Enviando...' : 'Reintentar ARCA' }}</button>
-                                <div v-else-if="c.requiere_autorizacion_arca && !c.arca_cae && tipoArcaParaReintento(c) && !c.arca_reintento_permitido" class="text-xs text-gray-500">Cambie a la empresa emisora para reintentar ARCA.</div>
+                                <button v-if="((c.requiere_autorizacion_arca && !c.arca_cae) || esFacturaManualPendienteArca(c)) && tipoArcaParaReintento(c) && c.arca_reintento_permitido" type="button" class="text-xs text-amber-700 hover:text-amber-900" :disabled="reintentandoId === c.id" @click="reintentarArca(c)">{{ reintentandoId === c.id ? 'Enviando...' : (esFacturaManualPendienteArca(c) ? 'Solicitar ARCA' : 'Reintentar ARCA') }}</button>
+                                    <div v-else-if="((c.requiere_autorizacion_arca && !c.arca_cae) || esFacturaManualPendienteArca(c)) && tipoArcaParaReintento(c) && !c.arca_reintento_permitido" class="text-xs text-gray-500">Cambie a la empresa emisora para autorizar en ARCA.</div>
                             </div>
                         </div>
                         <div class="mt-3 grid grid-cols-1 gap-3 text-sm">
@@ -323,7 +351,7 @@ const translateLabel = (label) => {
                             </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
-                                    <div class="text-xs uppercase tracking-wider text-gray-500">Subtotal</div>
+                                    <div class="text-xs uppercase tracking-wider text-gray-500">Neto gravado</div>
                                     <div class="font-medium text-gray-900">{{ formatNum(c.subtotal) }}</div>
                                 </div>
                                 <div>
@@ -368,7 +396,7 @@ const translateLabel = (label) => {
                                 <th class="px-2 py-1.5 text-left font-medium text-gray-500 uppercase tracking-wider">Empresa</th>
                                 <th class="px-2 py-1.5 text-left font-medium text-gray-500 uppercase tracking-wider">Remitente</th>
                                 <th class="px-2 py-1.5 text-left font-medium text-gray-500 uppercase tracking-wider">Destinatario</th>
-                                <th class="px-2 py-1.5 text-right font-medium text-gray-500 uppercase tracking-wider">Subtotal</th>
+                                <th class="px-2 py-1.5 text-right font-medium text-gray-500 uppercase tracking-wider">Neto gravado</th>
                                 <th class="px-2 py-1.5 text-right font-medium text-gray-500 uppercase tracking-wider">IVA</th>
                                 <th class="px-2 py-1.5 text-right font-medium text-gray-500 uppercase tracking-wider">Total</th>
                                 <th class="px-2 pr-0 py-1.5 text-right font-medium text-gray-500 uppercase tracking-wider">Saldo acred.</th>
@@ -420,14 +448,15 @@ const translateLabel = (label) => {
                                             @click.stop="enviarEmail(c)"
                                         >{{ emailEnviandoId === c.id ? 'Enviando...' : 'Email' }}</button>
                                         <button v-if="esNotaPendienteArca(c) && c.arca_reintento_permitido" type="button" class="text-red-700 hover:text-red-900 disabled:opacity-50" :disabled="eliminandoPendienteId === c.id" @click.stop="eliminarNotaPendienteArca(c)">{{ eliminandoPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
+                                        <button v-if="esCargaManual(c) && c.arca_reintento_permitido" type="button" class="text-red-700 hover:text-red-900 disabled:opacity-50" :disabled="eliminandoManualId === c.id" @click.stop="eliminarComprobanteManual(c)">{{ eliminandoManualId === c.id ? 'Eliminando...' : 'Eliminar manual' }}</button>
                                         <Link
                                             v-if="c.tipo === 'factura_interna' && c.arca_cae && c.arca_reintento_permitido"
                                             :href="route('operacion.comprobantes.show', c.id) + '#nota-credito'"
                                             class="text-emerald-700 hover:text-emerald-900"
                                         >N.C.</Link>
-                                        <button v-if="c.requiere_autorizacion_arca && !c.arca_cae && tipoArcaParaReintento(c) && c.arca_reintento_permitido" type="button" class="text-amber-700 hover:text-amber-900" :disabled="reintentandoId === c.id" @click.stop="reintentarArca(c)">{{ reintentandoId === c.id ? 'Enviando...' : 'Reintentar ARCA' }}</button>
+                                        <button v-if="((c.requiere_autorizacion_arca && !c.arca_cae) || esFacturaManualPendienteArca(c)) && tipoArcaParaReintento(c) && c.arca_reintento_permitido" type="button" class="text-amber-700 hover:text-amber-900" :disabled="reintentandoId === c.id" @click.stop="reintentarArca(c)">{{ reintentandoId === c.id ? 'Enviando...' : (esFacturaManualPendienteArca(c) ? 'Solicitar ARCA' : 'Reintentar ARCA') }}</button>
                                     </div>
-                                    <div v-if="c.requiere_autorizacion_arca && !c.arca_cae && tipoArcaParaReintento(c) && !c.arca_reintento_permitido" class="mt-0.5 text-[10px] text-gray-500">Cambie a la empresa emisora para reintentar ARCA.</div>
+                                    <div v-if="((c.requiere_autorizacion_arca && !c.arca_cae) || esFacturaManualPendienteArca(c)) && tipoArcaParaReintento(c) && !c.arca_reintento_permitido" class="mt-0.5 text-[10px] text-gray-500">Cambie a la empresa emisora para autorizar en ARCA.</div>
                                     <div v-if="tieneRechazoArca(c)" class="mt-1 max-w-[320px] text-[10px] text-red-700">
                                         <div class="break-words whitespace-pre-wrap">{{ c.tipo === 'nota_credito_interna' ? 'ARCA rechazó la nota de crédito: ' : 'Motivo de rechazo ARCA: ' }}{{ textoRechazoArca(c) }}</div>
                                         <Link v-if="c.tipo === 'nota_credito_interna'" :href="route('operacion.comprobantes.show', c.id)" class="mt-0.5 inline-block font-medium text-indigo-700 hover:text-indigo-900">Ver detalle del rechazo</Link>

@@ -94,6 +94,12 @@ class ComprobanteNotaCreditoStoreController extends Controller
 
         $nota = DB::transaction(function () use ($request, $empresa, $comprobante, $data, $importe, $motivo, $saldoDisponible, $tipoCambioResolver) {
             $detalle = $comprobante->detalle_facturacion ?: [];
+            $calculo = (array) ($detalle['calculo'] ?? []);
+            $totalCalculo = abs((float) ($calculo['total'] ?? $comprobante->total));
+            $proporcion = $totalCalculo > 0 ? min(1, $importe / $totalCalculo) : 0;
+            $subtotalNota = round(abs((float) ($calculo['subtotal_gravado'] ?? $comprobante->subtotal ?? 0)) * $proporcion, 2);
+            $ivaNota = round(abs((float) ($calculo['iva'] ?? $comprobante->iva_total ?? 0)) * $proporcion, 2);
+            $tributosNota = round(abs((float) ($calculo['tributos_total'] ?? $comprobante->tributos_total ?? 0)) * $proporcion, 2);
             $detalle['nota_credito_de'] = $comprobante->id;
             $detalle['motivo_nota_credito'] = $motivo;
             $detalle['motivo_tipo_nota_credito'] = $data['motivo_tipo'];
@@ -111,6 +117,9 @@ class ComprobanteNotaCreditoStoreController extends Controller
                 'estado' => 'emitida',
                 'moneda' => $comprobante->moneda,
                 'total' => $importe * -1,
+                'subtotal' => $subtotalNota,
+                'iva_total' => $ivaNota,
+                'tributos_total' => $tributosNota,
                 'numero_interno' => null,
                 'fecha_emision' => $data['fecha'],
                 'comprobante_origen_id' => $comprobante->id,

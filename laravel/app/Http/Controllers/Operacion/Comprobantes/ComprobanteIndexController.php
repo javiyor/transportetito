@@ -55,7 +55,7 @@ class ComprobanteIndexController extends Controller
                 'pedidos.remitenteCuenta:id,tercero_id',
                 'pedidos.destinatarioCuenta:id,tercero_id',
                 'notasCredito:id,comprobante_origen_id,estado,total',
-                'comprobanteOrigen:id,arca_punto_venta,arca_numero,numero_interno,arca_tipo_cbte',
+                'comprobanteOrigen:id,arca_punto_venta,arca_numero,numero_interno,arca_tipo_cbte,total,subtotal,iva_total,tributos_total',
             ])
             ->whereIn('empresa_id', $fEmpresaId > 0 ? [$fEmpresaId] : $empresaIds)
             ->where(function ($query) {
@@ -172,8 +172,37 @@ class ComprobanteIndexController extends Controller
                 ]] : []);
             }
 
+            $subtotalMostrar = (float) ($comprobante->subtotal ?? 0);
+            $ivaMostrar = (float) ($comprobante->iva_total ?? 0);
+            if (str_starts_with((string) $comprobante->tipo, 'nota_credito')
+                && abs($subtotalMostrar) < 0.005
+                && abs($ivaMostrar) < 0.005) {
+                $calculoOrigen = (array) data_get($comprobante->detalle_facturacion, 'calculo', []);
+                $totalOrigen = abs((float) ($calculoOrigen['total'] ?? $comprobante->comprobanteOrigen?->total ?? 0));
+                if ($totalOrigen > 0) {
+                    $proporcion = min(1, abs((float) $comprobante->total) / $totalOrigen);
+                    $subtotalMostrar = round(abs((float) ($calculoOrigen['subtotal_gravado'] ?? $comprobante->comprobanteOrigen?->subtotal ?? 0)) * $proporcion, 2);
+                    $ivaMostrar = round(abs((float) ($calculoOrigen['iva'] ?? $comprobante->comprobanteOrigen?->iva_total ?? 0)) * $proporcion, 2);
+                }
+            }
+
             $comprobanteData = $comprobante->toArray();
             unset($comprobanteData['pedidos']);
+            $tipoArcaManual = (string) ($comprobante->arca_tipo_cbte ?: data_get($comprobante->detalle_facturacion, 'arca_tipo_solicitado', ''));
+            $esFacturaManualPendienteArca = (string) $comprobante->tipo === 'factura_manual'
+                && (bool) data_get($comprobante->detalle_facturacion, 'manual')
+                && ! $comprobante->arca_cae
+                && in_array($tipoArcaManual, ['1', '6', '11', '201', '206', '211', 'FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'], true);
+            $arcaTipoOpciones = in_array((string) $comprobante->tipo, ['factura_interna', 'factura_manual'], true)
+                && ! $comprobante->arca_cae
+                && ($comprobante->requiere_autorizacion_arca || $esFacturaManualPendienteArca)
+                ? $arcaTipos->opcionesFactura(
+                    $comprobante->empresa?->condicion_iva,
+                    $comprobante->facturarCuenta?->tercero?->condicion_iva,
+                    (float) $comprobante->total,
+                    $comprobante->facturarCuenta?->tercero?->cuit,
+                )
+                : [];
 
             return array_merge($comprobanteData, [
                 'fecha_entrega' => $fechasEntrega[$comprobante->id] ?? null,
@@ -184,19 +213,12 @@ class ComprobanteIndexController extends Controller
                 'puede_enviar_email' => (int) $comprobante->empresa_id === $empresaId
                     && $comprobante->estado === 'emitida'
                     && (! $comprobante->requiere_autorizacion_arca || (bool) $comprobante->arca_cae),
+                'subtotal' => $subtotalMostrar,
+                'iva_total' => $ivaMostrar,
                 'remitentes' => $remitentes,
                 'destinatarios' => $destinatarios,
-                'arca_tipo_opciones' => (string) $comprobante->tipo === 'factura_interna'
-                    && ! $comprobante->arca_cae
-                    && $comprobante->requiere_autorizacion_arca
-                    ? $arcaTipos->opcionesFactura(
-                        $comprobante->empresa?->condicion_iva,
-                        $comprobante->facturarCuenta?->tercero?->condicion_iva,
-                        (float) $comprobante->total,
-                        $comprobante->facturarCuenta?->tercero?->cuit,
-                    )
-                    : [],
-                'arca_tipo_reintento' => (string) $comprobante->tipo === 'nota_credito_interna'
+                'arca_tipo_opciones' => $arcaTipoOpciones,
+                'arca_tipo_reintento' => in_array((string) $comprobante->tipo, ['nota_credito_interna', 'nota_debito_interna'], true)
                     && ! $comprobante->arca_cae
                     && $comprobante->requiere_autorizacion_arca
                     ? $comprobante->comprobanteOrigen?->arca_tipo_cbte
