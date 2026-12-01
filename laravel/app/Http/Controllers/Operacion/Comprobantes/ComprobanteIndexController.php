@@ -58,6 +58,13 @@ class ComprobanteIndexController extends Controller
                 'comprobanteOrigen:id,arca_punto_venta,arca_numero,numero_interno,arca_tipo_cbte',
             ])
             ->whereIn('empresa_id', $fEmpresaId > 0 ? [$fEmpresaId] : $empresaIds)
+            ->where(function ($query) {
+                $query->where('estado', '!=', 'anulada')
+                    ->orWhere(function ($query) {
+                        $query->whereNotNull('arca_cae')
+                            ->where('arca_cae', '!=', '');
+                    });
+            })
             ->orderByDesc('fecha_emision')
             ->orderBy('empresa_id')
             ->orderByDesc('arca_numero')
@@ -84,8 +91,8 @@ class ComprobanteIndexController extends Controller
         if ($fCliente !== '') {
             $query->where(function ($q) use ($fCliente) {
                 $q->whereHas('facturarCuenta.tercero', fn ($t) => $t
-                        ->where('razon_social', 'ilike', "%{$fCliente}%")
-                        ->orWhere('cuit', 'like', "%{$fCliente}%"))
+                    ->where('razon_social', 'ilike', "%{$fCliente}%")
+                    ->orWhere('cuit', 'like', "%{$fCliente}%"))
                     ->orWhereHas('entregaCuenta.tercero', fn ($t) => $t
                         ->where('razon_social', 'ilike', "%{$fCliente}%")
                         ->orWhere('cuit', 'like', "%{$fCliente}%"));

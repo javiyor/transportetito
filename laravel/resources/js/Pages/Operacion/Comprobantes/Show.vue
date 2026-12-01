@@ -14,9 +14,15 @@ const props = defineProps({
     creditSummary: Object,
     motivoOptions: Array,
     arcaTipoOpciones: Array,
+    fechaMaximaNotaCredito: String,
 });
 
-const notaCreditoForm = useForm({ motivo_tipo: 'devolucion_parcial', motivo_detalle: '', importe: '' });
+const notaCreditoForm = useForm({
+    motivo_tipo: 'devolucion_parcial',
+    motivo_detalle: '',
+    importe: '',
+    fecha: props.fechaMaximaNotaCredito || new Date().toISOString().slice(0, 10),
+});
 const notaDebitoForm = useForm({ motivo: '', importe: '' });
 const autorizarForm = useForm({ tipo: '' });
 const cuentaForm = useForm({ facturar_cuenta_id: '', motivo: '' });
@@ -237,10 +243,21 @@ onMounted(async () => {
                         <div class="mt-1 text-gray-900">{{ comprobante.moneda }} {{ creditSummary?.saldo_acreditable }}</div>
                     </div>
                 </div>
-                <div class="mt-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div class="mt-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
                     <select v-model="notaCreditoForm.motivo_tipo" class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
                         <option v-for="o in motivoOptions || []" :key="o.value" :value="o.value">{{ o.label }}</option>
                     </select>
+                    <div>
+                        <input
+                            v-model="notaCreditoForm.fecha"
+                            type="date"
+                            :min="String(comprobante.fecha_emision || '').slice(0, 10)"
+                            :max="fechaMaximaNotaCredito"
+                            class="block w-full border-gray-300 rounded-md shadow-sm text-sm"
+                            aria-label="Fecha de emisión de la nota de crédito"
+                        />
+                        <p class="mt-1 text-[10px] text-gray-500">Máxima: {{ formatFecha(fechaMaximaNotaCredito) }}</p>
+                    </div>
                     <input v-model="notaCreditoForm.motivo_detalle" type="text" class="block w-full border-gray-300 rounded-md shadow-sm text-sm sm:col-span-2" placeholder="Detalle adicional (opcional)" />
                     <input v-model="notaCreditoForm.importe" type="number" min="0.01" step="0.01" class="block w-full border-gray-300 rounded-md shadow-sm text-sm" placeholder="Importe" />
                 </div>
@@ -250,6 +267,7 @@ onMounted(async () => {
                 <div v-if="notaCreditoForm.errors.motivo_tipo" class="mt-2 text-sm text-red-600">{{ notaCreditoForm.errors.motivo_tipo }}</div>
                 <div v-if="notaCreditoForm.errors.motivo_detalle" class="mt-2 text-sm text-red-600">{{ notaCreditoForm.errors.motivo_detalle }}</div>
                 <div v-if="notaCreditoForm.errors.importe" class="mt-2 text-sm text-red-600">{{ notaCreditoForm.errors.importe }}</div>
+                <div v-if="notaCreditoForm.errors.fecha" class="mt-2 text-sm text-red-600">{{ notaCreditoForm.errors.fecha }}</div>
             </div>
 
             <div v-if="comprobante.tipo === 'factura_interna' && comprobante.arca_cae" class="bg-white shadow sm:rounded-lg p-4">

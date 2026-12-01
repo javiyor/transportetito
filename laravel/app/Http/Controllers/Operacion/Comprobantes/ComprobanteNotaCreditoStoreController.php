@@ -38,10 +38,26 @@ class ComprobanteNotaCreditoStoreController extends Controller
             return back()->with('error', 'No se puede generar nota de credito sobre una factura anulada.');
         }
 
+        $fechaMaximaNotaCredito = Comprobante::query()
+            ->where('empresa_id', $comprobante->empresa_id)
+            ->whereNotNull('arca_cae')
+            ->where('arca_cae', '!=', '')
+            ->max('fecha_emision');
+
+        if (! $fechaMaximaNotaCredito) {
+            return back()->with('error', 'No se encontró un comprobante autorizado por ARCA para esta empresa.');
+        }
+
         $data = $request->validate([
             'motivo_tipo' => ['required', 'in:'.implode(',', array_keys(self::MOTIVOS))],
             'motivo_detalle' => ['nullable', 'string', 'max:255'],
             'importe' => ['required', 'numeric', 'gt:0'],
+            'fecha' => [
+                'required',
+                'date',
+                'after_or_equal:'.$comprobante->fecha_emision->toDateString(),
+                'before_or_equal:'.$fechaMaximaNotaCredito,
+            ],
         ]);
 
         $comprobante->loadMissing(['pedidos', 'facturarCuenta', 'entregaCuenta', 'notasCredito']);
@@ -85,7 +101,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
             $detalle['importe_nota_credito'] = $importe;
             $detalle['saldo_disponible_antes_nota_credito'] = $saldoDisponible;
 
-            $cotizacion = $tipoCambioResolver->resolver($empresa, (string) $comprobante->moneda, now()->toDateString());
+            $cotizacion = $tipoCambioResolver->resolver($empresa, (string) $comprobante->moneda, $data['fecha']);
             $nota = Comprobante::query()->create([
                 'empresa_id' => $comprobante->empresa_id,
                 'deposito_id' => $comprobante->deposito_id,
@@ -96,7 +112,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
                 'moneda' => $comprobante->moneda,
                 'total' => $importe * -1,
                 'numero_interno' => null,
-                'fecha_emision' => now()->toDateString(),
+                'fecha_emision' => $data['fecha'],
                 'comprobante_origen_id' => $comprobante->id,
                 'motivo' => $motivo,
                 'requiere_autorizacion_arca' => true,
@@ -112,7 +128,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
             CtaCteMovimiento::query()->create([
                 'empresa_id' => $comprobante->empresa_id,
                 'tercero_cuenta_id' => $comprobante->facturar_cuenta_id,
-                'fecha' => now()->toDateString(),
+                'fecha' => $data['fecha'],
                 'tipo' => 'nota_credito',
                 'moneda' => $comprobante->moneda,
                 'cotizacion_ars' => $cotizacion['tasa_ars'],
@@ -150,6 +166,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
                     'motivo_tipo' => $data['motivo_tipo'],
                     'motivo_detalle' => $data['motivo_detalle'] ?? null,
                     'importe' => $importe,
+                    'fecha' => $data['fecha'],
                 ],
             ]);
 

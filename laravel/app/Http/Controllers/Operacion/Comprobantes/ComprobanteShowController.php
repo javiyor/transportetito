@@ -48,6 +48,11 @@ class ComprobanteShowController extends Controller
             ->where('estado', '!=', 'anulada')
             ->sum(fn (Comprobante $nota) => abs((float) $nota->total)), 2);
         $saldoAcreditable = round(max(0, abs((float) $comprobante->total) - $creditoEmitido), 2);
+        $fechaMaximaNotaCredito = Comprobante::query()
+            ->where('empresa_id', $comprobante->empresa_id)
+            ->whereNotNull('arca_cae')
+            ->where('arca_cae', '!=', '')
+            ->max('fecha_emision');
 
         $arcaTipoOpciones = [];
         if ((string) $comprobante->tipo === 'factura_interna' && ! $comprobante->arca_cae && $comprobante->requiere_autorizacion_arca) {
@@ -91,6 +96,7 @@ class ComprobanteShowController extends Controller
                 'credito_emitido' => $creditoEmitido,
                 'saldo_acreditable' => $saldoAcreditable,
             ],
+            'fechaMaximaNotaCredito' => $fechaMaximaNotaCredito,
             'motivoOptions' => [
                 ['value' => 'devolucion_total', 'label' => 'Devolucion total'],
                 ['value' => 'devolucion_parcial', 'label' => 'Devolucion parcial'],
