@@ -9,6 +9,8 @@ use App\Models\TerceroCuenta;
 use App\Services\Moneda\TipoCambioResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CuentaCorrienteNotaStoreController extends Controller
 {
@@ -22,43 +24,110 @@ class CuentaCorrienteNotaStoreController extends Controller
             'moneda' => ['required', 'in:ARS,USD,EUR,BRL'],
             'importe' => ['required', 'numeric', 'gt:0'],
             'motivo' => ['required', 'string', 'max:255'],
+            'comprobante_origen_id' => ['nullable', 'integer'],
         ]);
 
         $empresa = $cuenta->empresa()->firstOrFail();
         $cotizacion = $tipoCambioResolver->resolver($empresa, $data['moneda'], $data['fecha']);
         $signed = $data['tipo'] === 'nota_debito_manual' ? $data['importe'] : (-1 * $data['importe']);
 
-        $comprobante = Comprobante::query()->create([
-            'empresa_id' => $cuenta->empresa_id,
-            'deposito_id' => null,
-            'facturar_cuenta_id' => $cuenta->id,
-            'entrega_cuenta_id' => $cuenta->id,
-            'tipo' => $data['tipo'],
-            'estado' => 'emitida',
-            'moneda' => $data['moneda'],
-            'total' => $signed,
-            'fecha_emision' => $data['fecha'],
-            'motivo' => $data['motivo'],
-            'requiere_autorizacion_arca' => false,
-            'detalle_facturacion' => [
-                'cotizacion' => $cotizacion,
-                'manual' => true,
-            ],
-        ]);
+        $comprobante = DB::transaction(function () use ($data, $cuenta, $cotizacion, $signed) {
+            $origen = null;
+            if (! empty($data['comprobante_origen_id'])) {
+                if ($data['tipo'] !== 'nota_credito_manual') {
+                    throw ValidationException::withMessages([
+                        'comprobante_origen_id' => 'Solo se puede vincular una factura a una nota de crédito.',
+                    ]);
+                }
 
-        CtaCteMovimiento::query()->create([
-            'empresa_id' => $cuenta->empresa_id,
-            'tercero_cuenta_id' => $cuenta->id,
-            'fecha' => $data['fecha'],
-            'tipo' => $data['tipo'],
-            'moneda' => $data['moneda'],
-            'cotizacion_ars' => $cotizacion['tasa_ars'],
-            'importe_signed' => $signed,
-            'referencia_tipo' => 'comprobante',
-            'referencia_id' => $comprobante->id,
-            'observacion' => $data['motivo'],
-        ]);
+                $origen = Comprobante::query()
+                    ->whereKey($data['comprobante_origen_id'])
+                    ->lockForUpdate()
+                    ->first();
 
-        return back()->with('success', 'Nota generada.');
+                if (! $origen
+                    || (int) $origen->empresa_id !== (int) $cuenta->empresa_id
+                    || (int) $origen->facturar_cuenta_id !== (int) $cuenta->id
+                    || ! in_array((string) $origen->tipo, ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'], true)
+                    || $origen->estado === 'anulada'
+                    || ! $origen->arca_cae
+                    || ! in_array((string) $origen->arca_tipo_cbte, ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'], true)) {
+                    throw ValidationException::withMessages([
+                        'comprobante_origen_id' => 'Elegí una factura fiscal autorizada de esta cuenta corriente.',
+                    ]);
+                }
+
+                if ((string) $origen->moneda !== (string) $data['moneda']) {
+                    throw ValidationException::withMessages([
+                        'comprobante_origen_id' => 'La moneda debe coincidir con la factura de origen.',
+                    ]);
+                }
+
+                $creditosEmitidos = (float) $origen->notasCredito()
+                    ->where('estado', '!=', 'anulada')
+                    ->sum(DB::raw('ABS(total)'));
+                $saldoAcreditable = round(abs((float) $origen->total) - $creditosEmitidos, 2);
+                if ((float) $data['importe'] > $saldoAcreditable + 0.001) {
+                    throw ValidationException::withMessages([
+                        'importe' => 'El importe supera el saldo disponible de la factura de origen.',
+                    ]);
+                }
+            }
+
+            $detalle = $origen ? (array) ($origen->detalle_facturacion ?? []) : [];
+            if ($origen && empty($detalle['calculo'])) {
+                $subtotal = (float) ($origen->subtotal ?? 0);
+                $iva = (float) ($origen->iva_total ?? 0);
+                $detalle['calculo'] = [
+                    'subtotal_gravado' => $subtotal,
+                    'iva' => $iva,
+                    'tributos_total' => (float) ($origen->tributos_total ?? 0),
+                    'total' => abs((float) $origen->total),
+                    'iva_pct' => $subtotal > 0 ? round(($iva / $subtotal) * 100, 2) : 0,
+                ];
+            }
+            $detalle['cotizacion'] = $cotizacion;
+            $detalle['manual'] = true;
+            if ($origen) {
+                $detalle['nota_credito_de'] = $origen->id;
+                $detalle['importe_nota_credito'] = (float) $data['importe'];
+            }
+
+            $tipo = $origen ? 'nota_credito_interna' : $data['tipo'];
+            $comprobante = Comprobante::query()->create([
+                'empresa_id' => $cuenta->empresa_id,
+                'deposito_id' => $origen?->deposito_id,
+                'facturar_cuenta_id' => $cuenta->id,
+                'entrega_cuenta_id' => $cuenta->id,
+                'tipo' => $tipo,
+                'estado' => 'emitida',
+                'moneda' => $data['moneda'],
+                'total' => $signed,
+                'fecha_emision' => $data['fecha'],
+                'comprobante_origen_id' => $origen?->id,
+                'motivo' => $data['motivo'],
+                'requiere_autorizacion_arca' => $origen !== null,
+                'detalle_facturacion' => $detalle,
+            ]);
+
+            CtaCteMovimiento::query()->create([
+                'empresa_id' => $cuenta->empresa_id,
+                'tercero_cuenta_id' => $cuenta->id,
+                'fecha' => $data['fecha'],
+                'tipo' => $data['tipo'],
+                'moneda' => $data['moneda'],
+                'cotizacion_ars' => $cotizacion['tasa_ars'],
+                'importe_signed' => $signed,
+                'referencia_tipo' => 'comprobante',
+                'referencia_id' => $comprobante->id,
+                'observacion' => $data['motivo'],
+            ]);
+
+            return $comprobante;
+        });
+
+        return back()->with('success', $comprobante->requiere_autorizacion_arca
+            ? 'Nota de crédito generada; queda pendiente de autorización en ARCA.'
+            : 'Nota generada.');
     }
 }

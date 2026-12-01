@@ -7,6 +7,7 @@ use App\Models\AsientoContable;
 use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
+use App\Models\MovimientoBancario;
 use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
 use Illuminate\Http\RedirectResponse;
@@ -33,19 +34,6 @@ class ComprobanteNotaPendienteDestroyController extends Controller
                 return 'La nota ya no está pendiente de autorización ARCA.';
             }
 
-            if ($documento->hojaRutaItems()->exists()) {
-                return 'No se puede eliminar: la nota está incluida en una hoja de ruta.';
-            }
-            if ($documento->preReciboAplicaciones()->exists() || $documento->reciboAplicaciones()->exists()) {
-                return 'No se puede eliminar: la nota tiene cobranzas aplicadas.';
-            }
-            if (DB::table('nota_credito_aplicaciones')
-                ->where(fn ($query) => $query
-                    ->where('factura_id', $documento->id)
-                    ->orWhere('nota_credito_id', $documento->id))
-                ->exists()) {
-                return 'No se puede eliminar: la nota tiene imputaciones aplicadas.';
-            }
             if (Comprobante::query()->where('comprobante_origen_id', $documento->id)->exists()) {
                 return 'No se puede eliminar: hay otros comprobantes vinculados a esta nota.';
             }
@@ -71,6 +59,17 @@ class ComprobanteNotaPendienteDestroyController extends Controller
                 ->where('referencia_id', $documento->id)
                 ->delete();
 
+            DB::table('nota_credito_aplicaciones')
+                ->where(fn ($query) => $query
+                    ->where('factura_id', $documento->id)
+                    ->orWhere('nota_credito_id', $documento->id))
+                ->delete();
+            DB::table('pre_recibo_aplicaciones')->where('comprobante_id', $documento->id)->delete();
+            DB::table('recibo_aplicaciones')->where('comprobante_id', $documento->id)->delete();
+            DB::table('hoja_ruta_items')->where('comprobante_id', $documento->id)->delete();
+
+            MovimientoBancario::eliminarReferencia('comprobante', (int) $documento->id);
+
             $asientos = AsientoContable::query()
                 ->where('referencia_tipo', 'comprobante')
                 ->where('referencia_id', $documento->id)
@@ -90,7 +89,7 @@ class ComprobanteNotaPendienteDestroyController extends Controller
             return back()->with('error', $resultado);
         }
 
-        return back()->with('success', 'Nota no autorizada por ARCA eliminada.');
+        return back()->with('success', 'Nota no autorizada por ARCA y sus referencias eliminadas.');
     }
 
     private function esNotaPendienteArca(Comprobante $comprobante): bool

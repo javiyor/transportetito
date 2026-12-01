@@ -289,7 +289,7 @@ Route::middleware([
         Route::middleware(['role:facturacion|admin'])->post('/manifiestos/{manifiesto}/emitir-guias', ManifiestoEmitirGuiasController::class)->name('manifiestos.emitir-guias');
         Route::middleware(['role:facturacion|admin'])->post('/manifiestos/{manifiesto}/backfill-cuentas', ManifiestoBackfillCuentasController::class)->name('manifiestos.backfill-cuentas');
 
-        Route::middleware(['role:facturacion|admin'])->post('/comprobantes/{comprobante}/autorizar-arca', ComprobanteAutorizarArcaController::class)->name('comprobantes.autorizar-arca');
+        Route::middleware(['role:facturacion|admin|cobranzas|cobranzas_admin'])->post('/comprobantes/{comprobante}/autorizar-arca', ComprobanteAutorizarArcaController::class)->name('comprobantes.autorizar-arca');
         Route::middleware(['role:facturacion|admin'])->post('/comprobantes/{comprobante}/enviar-email', ComprobanteEnviarEmailController::class)->name('comprobantes.enviar-email');
         Route::middleware(['role:facturacion|admin'])->put('/comprobantes/{comprobante}', ComprobanteUpdateController::class)->name('comprobantes.update');
 

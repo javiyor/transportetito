@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\Deposito;
-use App\Services\Facturacion\ComprobanteMailer;
 use App\Services\Arca\ArcaTipoComprobanteResolver;
 use App\Services\Arca\WsfeClient;
+use App\Services\Facturacion\ComprobanteMailer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -21,6 +21,11 @@ class ComprobanteAutorizarArcaController extends Controller
 
         if (! in_array((string) $comprobante->tipo, ['factura_interna', 'nota_credito_interna', 'nota_debito_interna'], true)) {
             return back()->with('flash.error', 'Este comprobante no es fiscal para autorizar en ARCA.');
+        }
+
+        if (! $request->user()->hasAnyRole(['facturacion', 'admin'])
+            && (string) $comprobante->tipo !== 'nota_credito_interna') {
+            abort(403);
         }
 
         if ((bool) $comprobante->requiere_autorizacion_arca !== true) {

@@ -83,11 +83,11 @@ class CuentaCorrienteShowController extends Controller
             ->where('empresa_id', $empresaId)
             ->where('facturar_cuenta_id', $cuenta->id)
             ->where('estado', '!=', 'anulada')
-            ->with(['pedidos:id,remitente_tercero_id', 'pedidos.remitente:id,razon_social'])
+            ->with(['pedidos:id,remitente_tercero_id', 'pedidos.remitente:id,razon_social', 'comprobanteOrigen:id,arca_tipo_cbte'])
             ->orderByDesc('fecha_emision')
             ->orderByDesc('numero_interno')
             ->orderByDesc('id')
-            ->get(['id', 'tipo', 'estado', 'moneda', 'total', 'fecha_emision', 'arca_cae', 'requiere_autorizacion_arca', 'arca_punto_venta', 'arca_numero', 'numero_interno', 'comprobante_origen_id']);
+            ->get(['id', 'tipo', 'estado', 'moneda', 'total', 'subtotal', 'iva_total', 'tributos_total', 'fecha_emision', 'arca_cae', 'arca_tipo_cbte', 'requiere_autorizacion_arca', 'arca_punto_venta', 'arca_numero', 'numero_interno', 'comprobante_origen_id']);
 
         $entregas = HojaRutaItem::query()
             ->whereIn('comprobante_id', $comprobantesRawDesc->pluck('id'))

@@ -138,6 +138,15 @@ const toggleAll = (checked) => {
     filterForm.comprobante_ids = [...new Map(seleccionados.map((id) => [String(id), id])).values()];
 };
 
+const toggleFactura = (factura) => {
+    const index = filterForm.comprobante_ids.findIndex((id) => String(id) === String(factura.id));
+    if (index >= 0) {
+        filterForm.comprobante_ids.splice(index, 1);
+    } else {
+        filterForm.comprobante_ids.push(factura.id);
+    }
+};
+
 const ordenDe = (id) => {
     const idx = filterForm.comprobante_ids.indexOf(id);
     return idx >= 0 ? idx + 1 : null;
@@ -215,7 +224,7 @@ const ordenDe = (id) => {
                 </div>
 
                 <div class="space-y-1 p-1 sm:hidden">
-                    <div v-for="f in filteredFacturas" :key="f.id" data-factura-row class="rounded-lg border border-gray-200 bg-white p-1.5 relative">
+                    <div v-for="f in filteredFacturas" :key="f.id" data-factura-row tabindex="0" @keydown.space.self.prevent="toggleFactura(f)" class="rounded-lg border border-gray-200 bg-white p-1.5 relative focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                         <div v-if="ordenDe(f.id)" class="absolute -top-1 -left-1 bg-indigo-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">{{ ordenDe(f.id) }}</div>
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -271,7 +280,7 @@ const ordenDe = (id) => {
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="f in filteredFacturas" :key="f.id" data-factura-row class="hover:bg-gray-50 leading-none">
+                            <tr v-for="f in filteredFacturas" :key="f.id" data-factura-row tabindex="0" @keydown.space.self.prevent="toggleFactura(f)" class="hover:bg-gray-50 leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                                 <td class="px-1 py-0.5 whitespace-nowrap">
                                     <Checkbox v-model:checked="filterForm.comprobante_ids" :value="f.id" />
                                 </td>
