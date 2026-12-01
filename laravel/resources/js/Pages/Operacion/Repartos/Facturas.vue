@@ -147,6 +147,19 @@ const toggleFactura = (factura) => {
     }
 };
 
+const moverFila = (event, direccion) => {
+    const filas = [...(listaFacturasRef.value?.querySelectorAll('[data-factura-row]') || [])]
+        .filter((fila) => fila.getClientRects().length > 0);
+    const filaActual = event.currentTarget.closest('[data-factura-row]');
+    const indiceActual = filas.indexOf(filaActual);
+    const filaDestino = filas[indiceActual + direccion];
+
+    if (filaDestino) {
+        filaDestino.focus();
+        filaDestino.scrollIntoView({ block: 'nearest' });
+    }
+};
+
 const ordenDe = (id) => {
     const idx = filterForm.comprobante_ids.indexOf(id);
     return idx >= 0 ? idx + 1 : null;
@@ -224,7 +237,7 @@ const ordenDe = (id) => {
                 </div>
 
                 <div class="space-y-1 p-1 sm:hidden">
-                    <div v-for="f in filteredFacturas" :key="f.id" data-factura-row tabindex="0" @keydown.space.self.prevent="toggleFactura(f)" class="rounded-lg border border-gray-200 bg-white p-1.5 relative focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                    <div v-for="f in filteredFacturas" :key="f.id" data-factura-row tabindex="0" @keydown.up.prevent="moverFila($event, -1)" @keydown.down.prevent="moverFila($event, 1)" @keydown.space.self.prevent="toggleFactura(f)" class="rounded-lg border border-gray-200 bg-white p-1.5 relative focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                         <div v-if="ordenDe(f.id)" class="absolute -top-1 -left-1 bg-indigo-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center">{{ ordenDe(f.id) }}</div>
                         <div class="flex items-start justify-between gap-3">
                             <div>
@@ -280,7 +293,7 @@ const ordenDe = (id) => {
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="f in filteredFacturas" :key="f.id" data-factura-row tabindex="0" @keydown.space.self.prevent="toggleFactura(f)" class="hover:bg-gray-50 leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
+                            <tr v-for="f in filteredFacturas" :key="f.id" data-factura-row tabindex="0" @keydown.up.prevent="moverFila($event, -1)" @keydown.down.prevent="moverFila($event, 1)" @keydown.space.self.prevent="toggleFactura(f)" class="hover:bg-gray-50 leading-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500">
                                 <td class="px-1 py-0.5 whitespace-nowrap">
                                     <Checkbox v-model:checked="filterForm.comprobante_ids" :value="f.id" />
                                 </td>
