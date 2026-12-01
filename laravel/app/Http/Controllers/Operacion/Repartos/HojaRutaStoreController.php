@@ -68,8 +68,19 @@ class HojaRutaStoreController extends Controller
             return back()->withErrors(['comprobante_ids' => 'El depósito receptor no pertenece a la empresa activa.']);
         }
 
-        $invalidos = $comprobantes->filter(function (Comprobante $c) {
+        $comprobantesConNotaCredito = Comprobante::query()
+            ->whereIn('comprobante_origen_id', $comprobantes->pluck('id'))
+            ->where('tipo', 'like', 'nota_credito%')
+            ->where('estado', '!=', 'anulada')
+            ->pluck('comprobante_origen_id')
+            ->flip();
+
+        $invalidos = $comprobantes->filter(function (Comprobante $c) use ($comprobantesConNotaCredito) {
             if (str_starts_with((string) $c->tipo, 'nota_credito')) {
+                return true;
+            }
+
+            if ($comprobantesConNotaCredito->has($c->id)) {
                 return true;
             }
 
@@ -87,7 +98,7 @@ class HojaRutaStoreController extends Controller
         });
 
         if ($invalidos->isNotEmpty()) {
-            return back()->with('error', 'No se pueden incluir notas de crédito ni comprobantes con pedidos sin controlar o con errores (salvo que se haya autorizado el reparto al facturar).');
+            return back()->with('error', 'No se pueden incluir notas de crédito, facturas con una nota de crédito asociada ni comprobantes con pedidos sin controlar o con errores (salvo que se haya autorizado el reparto al facturar).');
         }
 
         $total = 0;

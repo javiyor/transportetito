@@ -9,8 +9,8 @@ use App\Models\TerceroCuenta;
 use App\Models\User;
 use App\Models\Vehiculo;
 use App\Models\Zona;
-use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -75,6 +75,9 @@ class FacturasListController extends Controller
             ->where('estado', 'emitida')
             ->where('disponible_para_hoja_ruta', true)
             ->where('tipo', 'not like', 'nota_credito%')
+            ->whereDoesntHave('notasCredito', fn ($q) => $q
+                ->where('tipo', 'like', 'nota_credito%')
+                ->where('estado', '!=', 'anulada'))
             ->whereDoesntHave('hojaRutaItems', fn ($q) => $q->whereIn('estado_entrega', ['entregado', 'entregado_con_diferencia']));
 
         if ($empresaFiltro > 0) {
