@@ -518,6 +518,9 @@ class WsfeClient
                 'FCA' => 202,
                 'FCB' => 207,
                 'FCC' => 212,
+                'NCA' => 2,
+                'NCB' => 7,
+                'NCC' => 12,
                 default => throw new RuntimeException('Tipo ARCA origen no soportado para nota de debito: '.$tipo),
             };
         }
@@ -529,6 +532,12 @@ class WsfeClient
             'FCA' => 201,
             'FCB' => 206,
             'FCC' => 211,
+            'NCA' => 3,
+            'NCB' => 8,
+            'NCC' => 13,
+            'NDA' => 2,
+            'NDB' => 7,
+            'NDC' => 12,
             default => throw new RuntimeException('Tipo ARCA no soportado: '.$tipo),
         };
     }

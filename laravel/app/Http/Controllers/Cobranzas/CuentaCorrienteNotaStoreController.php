@@ -45,15 +45,29 @@ class CuentaCorrienteNotaStoreController extends Controller
                     ->lockForUpdate()
                     ->first();
 
+                $origenTipo = (string) ($origen?->tipo ?? '');
+                $esFacturaOrigen = in_array($origenTipo, [
+                    'factura_interna', 'factura_a', 'factura_b', 'factura_c',
+                    'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
+                ], true);
+                $esNotaCreditoOrigen = $data['tipo'] === 'nota_debito_manual'
+                    && str_starts_with($origenTipo, 'nota_credito');
+                $familiaOrigen = match ((string) ($origen?->arca_tipo_cbte ?? '')) {
+                    'FA', 'FCA', 'NCA' => 'a',
+                    'FB', 'FCB', 'NCB' => 'b',
+                    'FC', 'FCC', 'NCC' => 'c',
+                    default => null,
+                };
+
                 if (! $origen
                     || (int) $origen->empresa_id !== (int) $cuenta->empresa_id
                     || (int) $origen->facturar_cuenta_id !== (int) $cuenta->id
-                    || ! in_array((string) $origen->tipo, ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'], true)
+                    || (! $esFacturaOrigen && ! $esNotaCreditoOrigen)
                     || $origen->estado === 'anulada'
                     || ! $origen->arca_cae
-                    || ! in_array((string) $origen->arca_tipo_cbte, ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'], true)) {
+                    || ! $familiaOrigen) {
                     throw ValidationException::withMessages([
-                        'comprobante_origen_id' => 'Elegí una factura fiscal autorizada de esta cuenta corriente.',
+                        'comprobante_origen_id' => 'Elegí una factura o nota de crédito fiscal autorizada de esta cuenta corriente.',
                     ]);
                 }
 
@@ -99,6 +113,17 @@ class CuentaCorrienteNotaStoreController extends Controller
                     $detalle['nota_debito_de'] = $origen->id;
                     $detalle['motivo_nota_debito'] = $data['motivo'];
                     $calculoOrigen = (array) ($detalle['calculo'] ?? []);
+                    if (str_starts_with((string) $origen->tipo, 'nota_credito')) {
+                        $totalCalculoOrigen = abs((float) ($calculoOrigen['total'] ?? $origen->total));
+                        $proporcionCredito = $totalCalculoOrigen > 0 ? abs((float) $origen->total) / $totalCalculoOrigen : 0;
+                        $calculoOrigen['subtotal_gravado'] = abs((float) ($origen->subtotal ?: ($calculoOrigen['subtotal_gravado'] ?? 0) * $proporcionCredito));
+                        $calculoOrigen['iva'] = abs((float) ($origen->iva_total ?: ($calculoOrigen['iva'] ?? 0) * $proporcionCredito));
+                        $calculoOrigen['tributos_total'] = abs((float) ($origen->tributos_total ?: ($calculoOrigen['tributos_total'] ?? 0) * $proporcionCredito));
+                        $calculoOrigen['total'] = abs((float) $origen->total);
+                        $calculoOrigen['iva_pct'] = (float) ($calculoOrigen['subtotal_gravado'] ?? 0) > 0
+                            ? round(((float) ($calculoOrigen['iva'] ?? 0) / (float) $calculoOrigen['subtotal_gravado']) * 100, 2)
+                            : 0;
+                    }
                     $totalOrigen = abs((float) ($calculoOrigen['total'] ?? $origen->total));
                     $proporcion = $totalOrigen > 0 ? (float) $data['importe'] / $totalOrigen : 1;
                     $calculoOrigen['total'] = (float) $data['importe'];

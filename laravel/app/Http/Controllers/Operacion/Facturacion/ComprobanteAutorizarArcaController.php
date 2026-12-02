@@ -55,7 +55,7 @@ class ComprobanteAutorizarArcaController extends Controller
         }
 
         $data = $request->validate([
-            'tipo' => ['required', 'in:FA,FB,FC,FCA,FCB,FCC'],
+            'tipo' => ['required', 'in:FA,FB,FC,FCA,FCB,FCC,NCA,NCB,NCC'],
         ]);
 
         if ((string) $comprobante->tipo === 'factura_interna') {

@@ -155,12 +155,17 @@ const comprobantesPendientes = computed(() => {
     });
 });
 const facturasOrigenArca = computed(() => (props.comprobantes || [])
-    .filter((comprobante) => ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'].includes(comprobante.tipo)
+    .filter((comprobante) => ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c', 'nota_credito_interna', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c'].includes(comprobante.tipo)
         && comprobante.estado !== 'anulada'
         && !!comprobante.arca_cae
-        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'].includes(String(comprobante.arca_tipo_cbte || '')))
+        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC', 'NCA', 'NCB', 'NCC'].includes(String(comprobante.arca_tipo_cbte || '')))
     .sort((a, b) => Number(b.id) - Number(a.id)));
-const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((factura) => factura.moneda === nota?.moneda);
+const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((origen) => {
+    if (origen.moneda !== nota?.moneda) return false;
+    if (nota?.tipo === 'nota_debito_manual') return true;
+
+    return ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'].includes(origen.tipo);
+});
 const emailPreviewOpen = ref(false);
 const emailPreviewTotals = computed(() => {
     const totals = new Map();
@@ -504,7 +509,7 @@ const formatNum = (n) => {
                             <TextInput v-model="notaForm.motivo" type="text" class="block w-full text-xs" placeholder="Motivo" />
                             <InputError :message="notaForm.errors.motivo" />
                             <div v-if="['nota_credito_manual', 'nota_debito_manual'].includes(notaForm.tipo)" class="space-y-1">
-                                <label class="block text-xs font-medium text-gray-700">Factura origen (opcional para autorizar en ARCA)</label>
+                                <label class="block text-xs font-medium text-gray-700">Comprobante de origen (opcional para autorizar en ARCA)</label>
                                 <select v-model="notaForm.comprobante_origen_id" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
                                     <option value="">Sin factura origen (nota interna)</option>
                                     <option v-for="factura in facturasOrigenArcaPara(notaForm)" :key="factura.id" :value="factura.id">
