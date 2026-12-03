@@ -131,7 +131,7 @@ const printSelected = () => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
-    const columns = ['Factura ARCA', 'Empresa', 'Remitente', 'Destinatario', 'Destino', 'Bultos', 'Palets', 'Facturado', 'Estado', 'Fecha', 'Manifiesto', 'Hoja', 'Comprobante'];
+    const columns = ['Factura ARCA', 'Empresa', 'Remitente', 'Destinatario', 'Destino', 'Bultos', 'Palets', 'Facturado', 'Estado', 'Fecha', 'Fecha entrega', 'Manifiesto', 'Hoja', 'Comprobante'];
     const tableRows = rows.map((pedido) => {
         const values = [
             pedido.comprobante_arca_numero,
@@ -144,6 +144,7 @@ const printSelected = () => {
             pedido.valor_facturado == null ? '' : `$${formatImporte(pedido.valor_facturado)}`,
             estadoLabel(pedido.estado),
             pedido.fecha,
+            pedido.fecha_entrega,
             pedido.manifiesto_id ? `#${pedido.manifiesto_id}` : '',
             pedido.hoja_ruta_id ? `#${pedido.hoja_ruta_id}` : '',
             `${pedido.comprobante_tipo || ''} ${pedido.comprobante_numero || ''}`.trim(),
@@ -236,6 +237,7 @@ const esMercaderiaEntregada = (pedido) => ['entregado', 'entregado_con_diferenci
                                 <th class="px-1 py-1 text-right text-[10px] font-medium text-gray-500 uppercase tracking-wider">Facturado</th>
                                 <th class="px-1 py-1 text-center text-[10px] font-medium text-gray-500 uppercase tracking-wider">Estado</th>
                                 <th class="px-1 py-1 text-left text-[10px] font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+                                <th class="px-1 py-1 text-left text-[10px] font-medium text-gray-500 uppercase tracking-wider">Fecha entrega</th>
                                 <th class="px-1 py-1 text-center text-[10px] font-medium text-gray-500 uppercase tracking-wider">Manif</th>
                                 <th class="px-1 py-1 text-center text-[10px] font-medium text-gray-500 uppercase tracking-wider">Hoja</th>
                                 <th class="px-1 py-1 text-left text-[10px] font-medium text-gray-500 uppercase tracking-wider">Comprob</th>
@@ -255,6 +257,7 @@ const esMercaderiaEntregada = (pedido) => ['entregado', 'entregado_con_diferenci
                                     <span class="inline-flex items-center px-1 py-0 rounded-full text-[9px] font-medium" :class="estadoClass(p.estado)">{{ estadoLabel(p.estado) }}</span>
                                 </td>
                                 <td class="px-1 py-0.5 text-[10px] text-gray-600 whitespace-nowrap">{{ p.fecha }}</td>
+                                <td class="px-1 py-0.5 text-[10px] text-gray-600 whitespace-nowrap">{{ p.fecha_entrega || '—' }}</td>
                                 <td class="px-1 py-0.5 text-[10px] text-center">
                                     <Link v-if="p.manifiesto_id" :href="route('operacion.manifiestos.show', p.manifiesto_id)" class="text-indigo-600 hover:text-indigo-800">#{{ p.manifiesto_id }}</Link>
                                     <span v-else class="text-gray-400">—</span>
@@ -269,7 +272,7 @@ const esMercaderiaEntregada = (pedido) => ['entregado', 'entregado_con_diferenci
                                 </td>
                             </tr>
                             <tr v-if="!pedidos.data?.length">
-                                <td colspan="13" class="px-1 py-4 text-[10px] text-gray-400 text-center">No se encontraron fletes en el periodo.</td>
+                                <td colspan="14" class="px-1 py-4 text-[10px] text-gray-400 text-center">No se encontraron fletes en el periodo.</td>
                             </tr>
                         </tbody>
                     </table>

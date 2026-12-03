@@ -133,6 +133,7 @@ class FleteIndexController extends Controller
             'valor_facturado' => $comprobante ? (float) $comprobante->total : null,
             'estado' => $estado,
             'fecha' => $pedido->created_at?->format('Y-m-d'),
+            'fecha_entrega' => $itemEntregado?->fecha_entrega?->format('Y-m-d'),
             'manifiesto_id' => $manifiesto?->id,
             'manifiesto_fecha' => $manifiesto?->fecha?->format('Y-m-d'),
             'hoja_ruta_id' => $hojaRuta?->id,
@@ -154,7 +155,7 @@ class FleteIndexController extends Controller
         $headers = [
             'Factura ARCA', 'Empresa', 'Remitente', 'Destinatario', 'Destino',
             'Bultos', 'Palets', 'Valor Facturado', 'Estado',
-            'Fecha', 'Manifiesto ID', 'Hoja Ruta ID', 'Comprobante',
+            'Fecha', 'Fecha entrega', 'Manifiesto ID', 'Hoja Ruta ID', 'Comprobante',
         ];
 
         $filename = 'fletes-'.now()->format('Ymd-His').'.xls';
@@ -180,6 +181,7 @@ class FleteIndexController extends Controller
                     $row['valor_facturado'],
                     $row['estado'],
                     $row['fecha'],
+                    $row['fecha_entrega'],
                     $row['manifiesto_id'],
                     $row['hoja_ruta_id'],
                     trim(($row['comprobante_tipo'] ?? '').' '.($row['comprobante_numero'] ?? '')),
