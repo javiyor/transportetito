@@ -295,6 +295,7 @@ const eliminarRecibo = (reciboId) => {
 const tipoLabel = (tipo) => {
     const map = {
         factura_interna: 'Factura',
+        factura_manual: 'Factura',
         factura_a: 'Factura A',
         factura_b: 'Factura B',
         factura_c: 'Factura C',

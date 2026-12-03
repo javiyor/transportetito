@@ -4,24 +4,32 @@
     <meta charset="utf-8">
     <title>Cuenta corriente</title>
     <style>
-        body { font-family: Arial, sans-serif; color: #111827; margin: 24px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        th, td { border: 1px solid #d1d5db; padding: 8px; font-size: 12px; text-align: left; }
+        @page { margin: 6mm; }
+        body { font-family: Arial, sans-serif; color: #111827; margin: 10px; font-size: 9px; line-height: 1.15; }
+        h1 { margin: 6px 0; font-size: 15px; line-height: 1.15; }
+        h3 { margin: 8px 0 4px; font-size: 10px; line-height: 1.15; }
+        table { width: 100%; border-collapse: collapse; margin-top: 4px; table-layout: auto; }
+        th, td { border: 1px solid #d1d5db; padding: 3px 4px; font-size: 8px; line-height: 1.1; text-align: left; vertical-align: top; }
         th { background: #f3f4f6; }
-        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
-        .label { font-size: 12px; text-transform: uppercase; color: #6b7280; }
-        .value { font-size: 14px; margin-top: 4px; }
-        .actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-        .date-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-        .date-filter label { display: grid; gap: 3px; font-size: 11px; color: #4b5563; }
-        .balance-summary { display: grid; gap: 8px; margin-top: 18px; }
-        .balance-row { display: flex; justify-content: space-between; gap: 16px; padding: 8px 10px; border: 1px solid #d1d5db; }
-        .balance-current { border: 2px solid #111827; background: #f3f4f6; font-size: 18px; font-weight: 700; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+        .label { font-size: 8px; text-transform: uppercase; color: #6b7280; }
+        .value { font-size: 10px; margin-top: 2px; }
+        .actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+        .date-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+        .date-filter label { display: grid; gap: 2px; font-size: 9px; color: #4b5563; }
+        .balance-summary { display: grid; gap: 4px; margin-top: 8px; }
+        .balance-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; border: 1px solid #d1d5db; }
+        .balance-current { border: 1px solid #111827; background: #f3f4f6; font-size: 12px; font-weight: 700; }
+        .ctacte-print-header > div { gap: 8px !important; margin-bottom: 6px !important; padding-bottom: 4px !important; border-bottom-width: 1px !important; }
+        .ctacte-print-header img { height: 30px !important; }
+        .ctacte-print-header > div > div:nth-child(2) > div:first-child { font-size: 12px !important; }
+        .ctacte-print-header > div > div:nth-child(2) > div:nth-child(2) { font-size: 8px !important; }
+        tr { break-inside: avoid; }
         @media print { .actions { display: none; } body { margin: 0; } }
     </style>
 </head>
 <body>
-    @include('partials.print-header')
+    <div class="ctacte-print-header">@include('partials.print-header')</div>
     <div class="actions">
         @if($tipo === 'movimientos')
             <form class="date-filter" method="GET" action="{{ route('cobranzas.ctacte.print', $cuenta->id) }}">
