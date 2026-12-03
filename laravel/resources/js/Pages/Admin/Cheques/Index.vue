@@ -23,35 +23,24 @@ const props = defineProps({
     bancos: Array,
 });
 
+const secciones = computed(() => [
+    {
+        key: 'propio',
+        titulo: 'Cheques propios',
+        cheques: props.chequesPropios,
+        totales: props.totalesPropios,
+        pageParam: 'propios_page',
+    },
+    {
+        key: 'tercero',
+        titulo: 'Cheques de terceros',
+        cheques: props.chequesTerceros,
+        totales: props.totalesTerceros,
+        pageParam: 'terceros_page',
+    },
+]);
+
 const bancosPropios = computed(() => (props.bancos || []).filter((b) => !!b.es_propio));
-const diasSemana = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const crearCeldasCalendario = (mes, resumen) => {
-    if (!mes) return [];
-
-    const [anio, numeroMes] = String(mes).split('-').map(Number);
-    const diasEnMes = new Date(anio, numeroMes, 0).getDate();
-    const espaciosIniciales = (new Date(anio, numeroMes - 1, 1).getDay() + 6) % 7;
-    const porFecha = new Map((resumen || []).map((dia) => [dia.fecha, dia]));
-    const celdas = Array.from({ length: espaciosIniciales }, () => null);
-
-    for (let dia = 1; dia <= diasEnMes; dia += 1) {
-        const fecha = `${anio}-${String(numeroMes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-        const resumenDia = porFecha.get(fecha);
-        celdas.push({
-            dia,
-            importes: resumenDia?.importes || {},
-            cantidad: resumenDia?.cantidad || 0,
-        });
-    }
-
-    while (celdas.length % 7) celdas.push(null);
-
-    return celdas;
-};
-const importesDeCelda = (celda) => Object.entries(celda?.importes || {}).map(([moneda, importe]) => ({ moneda, importe }));
-const etiquetaMes = (mes) => mes
-    ? new Date(`${mes}-01T12:00:00`).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
-    : '';
 const fechaParaInput = (value) => {
     if (!value) return '';
     const match = String(value).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -156,7 +145,6 @@ const filtrosPropios = useForm({
     tipo: props.filtros.propios.tipo,
     desde: fechaParaInput(props.filtros.propios.desde),
     hasta: fechaParaInput(props.filtros.propios.hasta),
-    mes: props.filtros.propios.mes,
 });
 
 const filtrosTerceros = useForm({
@@ -164,7 +152,6 @@ const filtrosTerceros = useForm({
     tipo: props.filtros.terceros.tipo,
     desde: fechaParaInput(props.filtros.terceros.desde),
     hasta: fechaParaInput(props.filtros.terceros.hasta),
-    mes: props.filtros.terceros.mes,
 });
 
 const filtrosPorSeccion = {
@@ -172,47 +159,18 @@ const filtrosPorSeccion = {
     tercero: filtrosTerceros,
 };
 
-const secciones = computed(() => [
-    {
-        key: 'propio',
-        titulo: 'Cheques propios',
-        cheques: props.chequesPropios,
-        totales: props.totalesPropios,
-        calendario: crearCeldasCalendario(filtrosPropios.mes, props.calendarioPropios),
-        mes: filtrosPropios.mes,
-        pageParam: 'propios_page',
-    },
-    {
-        key: 'tercero',
-        titulo: 'Cheques de terceros',
-        cheques: props.chequesTerceros,
-        totales: props.totalesTerceros,
-        calendario: crearCeldasCalendario(filtrosTerceros.mes, props.calendarioTerceros),
-        mes: filtrosTerceros.mes,
-        pageParam: 'terceros_page',
-    },
-]);
-
 const applyFilters = () => {
     router.get(route('admin.cheques.index'), {
         ...(filtrosPropios.estado && { p_estado: filtrosPropios.estado }),
         ...(filtrosPropios.tipo && { p_tipo: filtrosPropios.tipo }),
         ...(filtrosPropios.desde && { p_desde: filtrosPropios.desde }),
         ...(filtrosPropios.hasta && { p_hasta: filtrosPropios.hasta }),
-        ...(filtrosPropios.mes && { p_mes: filtrosPropios.mes }),
         ...(filtrosTerceros.estado && { t_estado: filtrosTerceros.estado }),
         ...(filtrosTerceros.tipo && { t_tipo: filtrosTerceros.tipo }),
         ...(filtrosTerceros.desde && { t_desde: filtrosTerceros.desde }),
         ...(filtrosTerceros.hasta && { t_hasta: filtrosTerceros.hasta }),
-        ...(filtrosTerceros.mes && { t_mes: filtrosTerceros.mes }),
         ...(props.empresaId && { empresa_id: props.empresaId }),
     }, { preserveState: true, preserveScroll: true, replace: true });
-};
-
-const cambiarMesCalendario = (origen, mes) => {
-    if (!mes) return;
-    filtrosPorSeccion[origen].mes = mes;
-    applyFilters();
 };
 
 const exportExcel = (origen) => {
@@ -401,9 +359,6 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                     <div class="flex flex-wrap items-center gap-2">
                         <template v-if="seccion.key === 'propio'">
                             <span class="text-[10px] font-medium text-gray-500 uppercase">Filtro</span>
-                            <label class="flex items-center gap-1 text-[10px] text-gray-600">Vencimiento
-                                <input type="month" :value="seccion.mes" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5" @change="cambiarMesCalendario('propio', $event.target.value)" />
-                            </label>
                             <select v-model="filtrosPropios.estado" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5">
                                 <option value="">Estado</option>
                                 <option v-for="e in estadosPropio" :key="e" :value="e">{{ estadoLabel(e) }}</option>
@@ -418,9 +373,6 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                         </template>
                         <template v-else>
                             <span class="text-[10px] font-medium text-gray-500 uppercase">Filtro</span>
-                            <label class="flex items-center gap-1 text-[10px] text-gray-600">Vencimiento
-                                <input type="month" :value="seccion.mes" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5" @change="cambiarMesCalendario('tercero', $event.target.value)" />
-                            </label>
                             <select v-model="filtrosTerceros.estado" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5">
                                 <option value="">Estado</option>
                                 <option v-for="e in estadosTercero" :key="e" :value="e">{{ estadoLabel(e) }}</option>
@@ -434,29 +386,6 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                             <input v-model="filtrosTerceros.hasta" type="text" inputmode="numeric" placeholder="Hasta DD/MM" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5" />
                         </template>
                         <SecondaryButton class="!text-[10px] !px-2 !py-0.5" @click="applyFilters">Filtrar</SecondaryButton>
-                    </div>
-                    <div class="border-t border-gray-100 pt-2">
-                        <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-500">Vencimientos · {{ etiquetaMes(seccion.mes) }}</div>
-                        <div class="grid grid-cols-7 gap-1 text-center text-[9px] font-medium text-gray-500">
-                            <div v-for="dia in diasSemana" :key="dia" class="py-0.5">{{ dia }}</div>
-                        </div>
-                        <div class="grid grid-cols-7 gap-1">
-                            <div
-                                v-for="(celda, indice) in seccion.calendario"
-                                :key="`${seccion.key}-dia-${indice}`"
-                                class="min-h-[54px] rounded border p-1"
-                                :class="celda?.cantidad ? (seccion.key === 'propio' ? 'border-blue-200 bg-blue-50' : 'border-emerald-200 bg-emerald-50') : 'border-gray-100 bg-gray-50'"
-                            >
-                                <template v-if="celda">
-                                    <div class="mb-0.5 text-left text-[9px] font-semibold text-gray-700">{{ celda.dia }}</div>
-                                    <div v-for="importe in importesDeCelda(celda)" :key="importe.moneda" class="truncate text-right text-[8px] leading-tight text-gray-800">
-                                        {{ importe.moneda }} {{ formatImporte(importe.importe) }}
-                                    </div>
-                                    <div v-if="celda.cantidad" class="mt-0.5 text-right text-[8px] leading-tight text-gray-500">{{ celda.cantidad }} cheque{{ celda.cantidad === 1 ? '' : 's' }}</div>
-                                    <div v-else class="text-right text-[8px] text-gray-300">—</div>
-                                </template>
-                            </div>
-                        </div>
                     </div>
                 </div>
                 <div class="overflow-x-auto">

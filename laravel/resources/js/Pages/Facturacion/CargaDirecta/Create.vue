@@ -132,7 +132,6 @@ const form = useForm({
     facturar_a_destino: true,
     fecha_emision: new Date().toISOString().slice(0, 10),
     tipo_arca: '',
-    comprobante_origen_id: '',
     observacion: '',
     servicio_minimo: '',
     servicio_retiro: '',
@@ -143,7 +142,6 @@ const empresaFacturadora = computed(() => (props.empresasFacturadoras || []).fin
 const ivaPct = computed(() => empresaFacturadora.value?.factura_sin_iva
     ? 0
     : (Number(tarifaActiva.value?.iva_pct) || Number(props.tarifaDefaults?.iva_pct) || 0.21));
-const esNotaDebitoArca = computed(() => String(form.tipo_arca || '').startsWith('ND'));
 
 const searchOrigen = ref('');
 const showOrigenDropdown = ref(false);
@@ -388,13 +386,6 @@ const formatNum = (v) => {
     return n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 const formatFecha = (v) => v ? String(v).slice(0, 10) : '-';
-const tipoComprobanteOrigenLabel = (comprobante) => {
-    const tipo = String(comprobante?.tipo || '');
-    if (tipo.startsWith('nota_credito')) return 'Nota de crédito';
-    if (tipo.startsWith('nota_debito')) return 'Nota de débito';
-    if (tipo === 'factura_interna') return 'Factura';
-    return tipo.replaceAll('_', ' ');
-};
 const parseNum = (v) => {
     const cleaned = String(v).replace(/\./g, '').replace(',', '.');
     return Number(cleaned) || 0;
@@ -450,7 +441,6 @@ agregarItem();
 const cotizaciones = ref([]);
 const cotizacionesLoading = ref(false);
 const arcaTipoOpciones = ref([]);
-const comprobantesOrigenArca = ref([]);
 let pairLookupId = 0;
 
 const buscarCotizaciones = async () => {
@@ -458,9 +448,7 @@ const buscarCotizaciones = async () => {
     if (!form.origen_cuenta_id || !form.destino_cuenta_id) {
         cotizaciones.value = [];
         arcaTipoOpciones.value = [];
-        comprobantesOrigenArca.value = [];
         form.tipo_arca = '';
-        form.comprobante_origen_id = '';
         tarifaActiva.value = { ...(props.tarifaDefaults || {}) };
         items.value.forEach(recalcularSeguro);
         cotizacionesLoading.value = false;
@@ -468,9 +456,7 @@ const buscarCotizaciones = async () => {
     }
     cotizacionesLoading.value = true;
     arcaTipoOpciones.value = [];
-    comprobantesOrigenArca.value = [];
     form.tipo_arca = '';
-    form.comprobante_origen_id = '';
     tarifaActiva.value = { ...(props.tarifaDefaults || {}) };
     items.value.forEach(recalcularSeguro);
     try {
@@ -492,11 +478,9 @@ const buscarCotizaciones = async () => {
             const dataTarifa = await tarifaResult.value.json();
             tarifaActiva.value = { ...(props.tarifaDefaults || {}), ...dataTarifa };
             arcaTipoOpciones.value = dataTarifa.arca_tipo_opciones || [];
-            comprobantesOrigenArca.value = dataTarifa.comprobantes_origen_arca || [];
         } else {
             tarifaActiva.value = { ...(props.tarifaDefaults || {}) };
             arcaTipoOpciones.value = [];
-            comprobantesOrigenArca.value = [];
         }
         if (!arcaTipoOpciones.value.some((opcion) => opcion.code === form.tipo_arca)) {
             form.tipo_arca = arcaTipoOpciones.value[0]?.code || '';
@@ -507,9 +491,7 @@ const buscarCotizaciones = async () => {
             cotizaciones.value = [];
             tarifaActiva.value = { ...(props.tarifaDefaults || {}) };
             arcaTipoOpciones.value = [];
-            comprobantesOrigenArca.value = [];
             form.tipo_arca = '';
-            form.comprobante_origen_id = '';
             items.value.forEach(recalcularSeguro);
         }
     } finally {
@@ -799,24 +781,12 @@ const confirmarActualizacionArca = () => {
 
                         <div>
                             <InputLabel for="tipo_arca" value="Comprobante fiscal ARCA" class="text-xs" />
-                            <select id="tipo_arca" v-model="form.tipo_arca" @change="form.comprobante_origen_id = ''" class="mt-0.5 block w-full border-gray-300 rounded-md py-1 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500" :disabled="cotizacionesLoading || !arcaTipoOpciones.length">
+                            <select id="tipo_arca" v-model="form.tipo_arca" class="mt-0.5 block w-full border-gray-300 rounded-md py-1 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500" :disabled="cotizacionesLoading || !arcaTipoOpciones.length">
                                 <option v-for="opcion in arcaTipoOpciones" :key="opcion.code" :value="opcion.code">{{ opcion.label }}</option>
                             </select>
                             <div v-if="arcaTipoOpciones.length" class="mt-1 text-[11px] text-gray-500">Sugerido según IVA de la empresa y del cliente.</div>
                             <div v-else-if="!cotizacionesLoading" class="mt-1 text-[11px] text-red-600">Seleccioná origen y destino para ver las opciones ARCA.</div>
                             <InputError :message="form.errors.tipo_arca" />
-                            <div v-if="esNotaDebitoArca" class="mt-2">
-                                <InputLabel for="comprobante_origen_id" value="Comprobante fiscal de origen" class="text-xs" />
-                                <select id="comprobante_origen_id" v-model="form.comprobante_origen_id" class="mt-0.5 block w-full border-gray-300 rounded-md py-1 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500" :disabled="cotizacionesLoading || !comprobantesOrigenArca.length">
-                                    <option value="">Seleccionar comprobante autorizado...</option>
-                                    <option v-for="origen in comprobantesOrigenArca" :key="origen.id" :value="origen.id">
-                                        {{ tipoComprobanteOrigenLabel(origen) }} · {{ origen.arca_punto_venta }}-{{ String(origen.arca_numero).padStart(8, '0') }} · {{ formatFecha(origen.fecha_emision) }} · {{ origen.moneda }} {{ formatNum(origen.total) }}
-                                    </option>
-                                </select>
-                                <InputError :message="form.errors.comprobante_origen_id" />
-                                <div class="mt-1 text-[10px] text-gray-500">ARCA requiere asociar la nota de débito con un comprobante fiscal autorizado del cliente.</div>
-                                <div v-if="!cotizacionesLoading && !comprobantesOrigenArca.length" class="mt-1 text-[10px] text-amber-700">No hay facturas ni notas de crédito autorizadas para asociar.</div>
-                            </div>
                         </div>
 
                         <div>
@@ -1076,7 +1046,7 @@ const confirmarActualizacionArca = () => {
                         <BackLink>
                             <SecondaryButton type="button">Cancelar</SecondaryButton>
                         </BackLink>
-                        <PrimaryButton :disabled="form.processing || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || (esNotaDebitoArca && !form.comprobante_origen_id) || items.length === 0">
+                        <PrimaryButton :disabled="form.processing || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || items.length === 0">
                             Verificar CUIT y emitir factura <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
                         </PrimaryButton>
                     </div>

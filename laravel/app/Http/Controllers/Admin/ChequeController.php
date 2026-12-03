@@ -10,7 +10,6 @@ use App\Models\GastoOperativo;
 use App\Models\MovimientoBancario;
 use App\Models\OrdenPago;
 use App\Services\Contabilidad\ContabilizadorService;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,11 +27,7 @@ class ChequeController extends Controller
             'p_hasta' => ['nullable', 'date'],
             't_desde' => ['nullable', 'date'],
             't_hasta' => ['nullable', 'date'],
-            'p_mes' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
-            't_mes' => ['nullable', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
         ]);
-        $mesPropios = (string) ($request->query('p_mes') ?: now()->format('Y-m'));
-        $mesTerceros = (string) ($request->query('t_mes') ?: now()->format('Y-m'));
         $empresaId = (int) ($request->query('empresa_id') ?: ($request->user()->current_empresa_id ?: 0));
 
         $baseQuery = Cheque::query()->with(['recibo.cuenta.tercero', 'bancoDeposito', 'bancoPropio', 'movimientoBancario']);
@@ -41,7 +36,7 @@ class ChequeController extends Controller
             $baseQuery->where('empresa_id', $empresaId);
         }
 
-        $aplicarFiltros = function ($query, $prefijo, array $estadosPermitidos, bool $filtrarFechaEmision = true) use ($request) {
+        $aplicarFiltros = function ($query, $prefijo, array $estadosPermitidos) use ($request) {
             $estado = $request->query($prefijo.'_estado');
             if ($estado && in_array($estado, $estadosPermitidos, true)) {
                 $query->where('estado', $estado);
@@ -50,13 +45,11 @@ class ChequeController extends Controller
             if ($tipo && in_array($tipo, Cheque::TIPOS, true)) {
                 $query->where('tipo', $tipo);
             }
-            if ($filtrarFechaEmision) {
-                if ($desde = $request->query($prefijo.'_desde')) {
-                    $query->whereDate('fecha_emision', '>=', $desde);
-                }
-                if ($hasta = $request->query($prefijo.'_hasta')) {
-                    $query->whereDate('fecha_emision', '<=', $hasta);
-                }
+            if ($desde = $request->query($prefijo.'_desde')) {
+                $query->whereDate('fecha_emision', '>=', $desde);
+            }
+            if ($hasta = $request->query($prefijo.'_hasta')) {
+                $query->whereDate('fecha_emision', '<=', $hasta);
             }
         };
 
@@ -65,11 +58,6 @@ class ChequeController extends Controller
 
         $queryTerceros = (clone $baseQuery)->where('origen', 'tercero');
         $aplicarFiltros($queryTerceros, 't', Cheque::ESTADOS_TERCERO);
-
-        $calendarioPropiosQuery = (clone $baseQuery)->where('origen', 'propio');
-        $aplicarFiltros($calendarioPropiosQuery, 'p', Cheque::ESTADOS_PROPIO, false);
-        $calendarioTercerosQuery = (clone $baseQuery)->where('origen', 'tercero');
-        $aplicarFiltros($calendarioTercerosQuery, 't', Cheque::ESTADOS_TERCERO, false);
 
         if ($request->query('export') === 'propios') {
             return $this->exportExcel($queryPropios, 'Cheques propios', 'cheques-propios');
@@ -87,9 +75,6 @@ class ChequeController extends Controller
             'echeq' => round((float) (clone $queryTerceros)->where('tipo', 'echeq')->sum('importe'), 2),
         ];
 
-        $calendarioPropios = $this->totalesPorVencimiento($calendarioPropiosQuery, $mesPropios);
-        $calendarioTerceros = $this->totalesPorVencimiento($calendarioTercerosQuery, $mesTerceros);
-
         $chequesPropios = $queryPropios->orderByDesc('created_at')->paginate(50, ['*'], 'propios_page')->withQueryString();
         $chequesTerceros = $queryTerceros->orderByDesc('created_at')->paginate(50, ['*'], 'terceros_page')->withQueryString();
 
@@ -98,8 +83,6 @@ class ChequeController extends Controller
             'chequesTerceros' => $chequesTerceros,
             'totalesPropios' => $totalesPropios,
             'totalesTerceros' => $totalesTerceros,
-            'calendarioPropios' => $calendarioPropios,
-            'calendarioTerceros' => $calendarioTerceros,
             'empresas' => Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social']),
             'empresaId' => $empresaId > 0 ? $empresaId : null,
             'filtros' => [
@@ -108,14 +91,12 @@ class ChequeController extends Controller
                     'tipo' => in_array($request->query('p_tipo'), Cheque::TIPOS, true) ? $request->query('p_tipo') : '',
                     'desde' => $request->query('p_desde') ?: '',
                     'hasta' => $request->query('p_hasta') ?: '',
-                    'mes' => $mesPropios,
                 ],
                 'terceros' => [
                     'estado' => in_array($request->query('t_estado'), Cheque::ESTADOS_TERCERO, true) ? $request->query('t_estado') : '',
                     'tipo' => in_array($request->query('t_tipo'), Cheque::TIPOS, true) ? $request->query('t_tipo') : '',
                     'desde' => $request->query('t_desde') ?: '',
                     'hasta' => $request->query('t_hasta') ?: '',
-                    'mes' => $mesTerceros,
                 ],
             ],
             'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
@@ -386,31 +367,6 @@ class ChequeController extends Controller
             'Content-Type' => 'application/vnd.ms-excel; charset=utf-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'-'.now()->format('Ymd-His').'.xls"',
         ]);
-    }
-
-    private function totalesPorVencimiento($query, string $mes): array
-    {
-        [$anio, $mesNumero] = array_map('intval', explode('-', $mes));
-        $inicio = CarbonImmutable::create($anio, $mesNumero, 1)->startOfMonth()->toDateString();
-        $fin = CarbonImmutable::create($anio, $mesNumero, 1)->endOfMonth()->toDateString();
-
-        return (clone $query)
-            ->whereNotNull('fecha_vencimiento')
-            ->whereDate('fecha_vencimiento', '>=', $inicio)
-            ->whereDate('fecha_vencimiento', '<=', $fin)
-            ->select('fecha_vencimiento', 'moneda')
-            ->selectRaw('SUM(importe) as total, COUNT(*) as cantidad')
-            ->groupBy('fecha_vencimiento', 'moneda')
-            ->orderBy('fecha_vencimiento')
-            ->get()
-            ->groupBy(fn ($row) => CarbonImmutable::parse($row->fecha_vencimiento)->toDateString())
-            ->map(fn ($rows, $fecha) => [
-                'fecha' => $fecha,
-                'cantidad' => (int) $rows->sum('cantidad'),
-                'importes' => $rows->mapWithKeys(fn ($row) => [(string) $row->moneda => round((float) $row->total, 2)]),
-            ])
-            ->values()
-            ->all();
     }
 
     private function normalizarFechas(Request $request, array $campos): void

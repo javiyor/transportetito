@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Facturacion;
 
 use App\Http\Controllers\Controller;
-use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\TerceroCuenta;
 use App\Services\Arca\ArcaTipoComprobanteResolver;
@@ -17,7 +16,8 @@ class CargaDirectaTarifaController extends Controller
         Request $request,
         TarifaResolver $tarifaResolver,
         ArcaTipoComprobanteResolver $arcaTipos,
-    ): JsonResponse {
+    ): JsonResponse
+    {
         $empresaCuentasId = (int) ($request->user()->current_empresa_id ?: 0);
         abort_unless($empresaCuentasId > 0, 403);
 
@@ -46,29 +46,12 @@ class CargaDirectaTarifaController extends Controller
         $facturarADestino = $request->boolean('facturar_a_destino', true);
         $cuentaFacturacion = $facturarADestino ? $cuentaDestino : $cuentaOrigen;
         $empresa = Empresa::query()->findOrFail($empresaId);
-        $opcionesArca = $arcaTipos->opcionesFacturaYNotaDebito(
+        $opcionesArca = $arcaTipos->opcionesFactura(
             $empresa->condicion_iva,
             $cuentaFacturacion->tercero?->condicion_iva,
             (float) $request->query('total', 0),
             $cuentaFacturacion->tercero?->cuit,
         );
-        $comprobantesOrigenArca = Comprobante::query()
-            ->where('empresa_id', $empresaId)
-            ->where('facturar_cuenta_id', $cuentaFacturacion->id)
-            ->where('estado', 'emitida')
-            ->whereNotNull('arca_cae')
-            ->where('arca_cae', '!=', '')
-            ->where('moneda', 'ARS')
-            ->whereIn('tipo', [
-                'factura_interna', 'factura_a', 'factura_b', 'factura_c',
-                'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
-                'nota_credito_interna', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c',
-            ])
-            ->whereIn('arca_tipo_cbte', ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC', 'NCA', 'NCB', 'NCC'])
-            ->orderByDesc('fecha_emision')
-            ->orderByDesc('id')
-            ->limit(200)
-            ->get(['id', 'tipo', 'total', 'moneda', 'fecha_emision', 'arca_tipo_cbte', 'arca_punto_venta', 'arca_numero']);
 
         $tarifa = $tarifaResolver->resolve(
             $empresaId,
@@ -82,7 +65,6 @@ class CargaDirectaTarifaController extends Controller
             'seguro_minimo' => $tarifa['seguro_minimo'] ?? null,
             'seguro_tope' => $tarifa['seguro_tope'] ?? null,
             'arca_tipo_opciones' => $opcionesArca,
-            'comprobantes_origen_arca' => $comprobantesOrigenArca,
         ]);
     }
 }
