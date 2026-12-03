@@ -63,6 +63,32 @@ class CuentaCorrienteReciboStoreController extends Controller
             'retenciones.ganancias.importe' => ['nullable', 'numeric', 'min:0'],
         ]);
 
+        $chequesRegistrados = [];
+        foreach ($data['items'] as $index => $item) {
+            if (($item['medio'] ?? null) !== 'cheque_tercero') {
+                continue;
+            }
+
+            $numero = preg_replace('/\s+/u', '', trim((string) ($item['cheque_numero'] ?? '')));
+            if ($numero === '') {
+                continue;
+            }
+
+            $clave = implode('|', [
+                mb_strtolower(trim((string) ($item['cheque_tipo'] ?? ''))),
+                mb_strtolower($numero),
+                mb_strtolower(trim((string) ($item['cheque_banco'] ?? ''))),
+            ]);
+
+            if (isset($chequesRegistrados[$clave])) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.cheque_numero" => 'Este cheque está repetido en otro medio de pago del recibo.',
+                ]);
+            }
+
+            $chequesRegistrados[$clave] = true;
+        }
+
         foreach ($data['items'] as $index => $item) {
             if (($item['medio'] ?? null) !== 'transferencia') {
                 continue;

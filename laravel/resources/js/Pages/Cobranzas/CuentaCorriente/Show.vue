@@ -77,6 +77,32 @@ const retencionesTotal = computed(() => Object.values(reciboForm.retenciones || 
 
 const reciboTotal = computed(() => reciboForm.items
     .reduce((sum, item) => sum + (parseFloat(item.importe) || 0), 0) + retencionesTotal.value);
+const ultimoCheque = computed(() => [...reciboForm.items].reverse().find((item) => item.medio === 'cheque_tercero') || null);
+const chequesDuplicados = computed(() => {
+    const vistos = new Map();
+    const duplicados = [];
+
+    reciboForm.items.forEach((item, index) => {
+        if (item.medio !== 'cheque_tercero') return;
+
+        const numero = String(item.cheque_numero || '').trim().replace(/\s+/g, '').toLowerCase();
+        if (!numero) return;
+
+        const clave = [
+            String(item.cheque_tipo || '').trim().toLowerCase(),
+            numero,
+            String(item.cheque_banco || '').trim().toLowerCase(),
+        ].join('|');
+
+        if (vistos.has(clave)) {
+            duplicados.push({ primero: vistos.get(clave) + 1, repetido: index + 1 });
+        } else {
+            vistos.set(clave, index);
+        }
+    });
+
+    return duplicados;
+});
 
 const esCredito = (tipo) => {
     const t = String(tipo || '');
@@ -220,6 +246,7 @@ const selectedComprobantesTotal = computed(() => {
 });
 
 const submitRecibo = () => {
+    if (chequesDuplicados.value.length) return;
     if (notasCreditoSeleccionadas.value.length) {
         errorImputacionCredito.value = 'Primero imputá las notas de crédito seleccionadas a las facturas.';
         return;
@@ -251,6 +278,10 @@ const imputarNotasCredito = () => {
 
 const agregarItem = () => {
     reciboForm.items.push({ medio: 'efectivo', importe: '', detalle: '', moneda: reciboForm.moneda, banco_id: '', cheque_tipo: '', cheque_numero: '', cheque_banco: '', cheque_fecha_vencimiento: '', cheque_titular: '' });
+};
+
+const agregarSimilar = () => {
+    if (ultimoCheque.value) reciboForm.items.push({ ...ultimoCheque.value });
 };
 
 const quitarItem = (idx) => {
@@ -476,9 +507,16 @@ const formatNum = (n) => {
                                     <TextInput v-model="item.cheque_titular" type="text" class="block w-full text-xs" placeholder="Titular" />
                                 </div>
                                 <InputError :message="reciboForm.errors[`items.${idx}.cheque_tipo`]" />
+                                <InputError :message="reciboForm.errors[`items.${idx}.cheque_numero`]" />
                                 <TextInput v-model="item.detalle" type="text" class="block w-full text-xs" placeholder="Detalle (opcional)" />
                             </div>
-                            <SecondaryButton type="button" class="!text-xs !px-2 !py-1" @click="agregarItem">+ Agregar medio</SecondaryButton>
+                            <div class="flex flex-wrap gap-2">
+                                <SecondaryButton type="button" class="!text-xs !px-2 !py-1" @click="agregarItem">+ Agregar medio</SecondaryButton>
+                                <SecondaryButton type="button" class="!text-xs !px-2 !py-1" :disabled="!ultimoCheque" @click="agregarSimilar">+ Agregar similar</SecondaryButton>
+                            </div>
+                            <div v-if="chequesDuplicados.length" class="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+                                No se puede emitir el recibo: hay cheques duplicados en los medios {{ chequesDuplicados.map((duplicado) => `#${duplicado.primero} y #${duplicado.repetido}`).join(', ') }}. Revisá sus datos antes de continuar.
+                            </div>
                         </div>
 
                         <div class="border border-gray-200 rounded p-2 space-y-1">
@@ -497,7 +535,7 @@ const formatNum = (n) => {
                             </label>
                             <div class="flex items-center gap-2">
                                 <div class="text-xs font-semibold text-gray-900">Total: {{ formatNum(reciboTotal) }}</div>
-                                <PrimaryButton class="!text-xs !px-3 !py-1.5" :disabled="reciboForm.processing || notasCreditoSeleccionadas.length > 0" @click="submitRecibo">Emitir recibo</PrimaryButton>
+                                <PrimaryButton class="!text-xs !px-3 !py-1.5" :disabled="reciboForm.processing || notasCreditoSeleccionadas.length > 0 || chequesDuplicados.length > 0" @click="submitRecibo">Emitir recibo</PrimaryButton>
                             </div>
                         </div>
                     </div>
