@@ -155,16 +155,25 @@ const comprobantesPendientes = computed(() => {
     });
 });
 const facturasOrigenArca = computed(() => (props.comprobantes || [])
-    .filter((comprobante) => ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c', 'nota_credito_interna', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c'].includes(comprobante.tipo)
+    .filter((comprobante) => [
+        'factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
+        'nota_credito_interna', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c',
+        'nota_debito_interna', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c',
+    ].includes(comprobante.tipo)
         && comprobante.estado !== 'anulada'
         && !!comprobante.arca_cae
-        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC', 'NCA', 'NCB', 'NCC'].includes(String(comprobante.arca_tipo_cbte || '')))
+        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC', 'NCA', 'NCB', 'NCC', 'NDA', 'NDB', 'NDC'].includes(String(comprobante.arca_tipo_cbte || '')))
     .sort((a, b) => Number(b.id) - Number(a.id)));
 const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((origen) => {
     if (origen.moneda !== nota?.moneda) return false;
-    if (nota?.tipo === 'nota_debito_manual') return true;
 
-    return ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'].includes(origen.tipo);
+    const esFactura = ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'].includes(origen.tipo);
+    const esNotaCredito = String(origen.tipo || '').startsWith('nota_credito');
+    const esNotaDebito = String(origen.tipo || '').startsWith('nota_debito');
+
+    return nota?.tipo === 'nota_debito_manual'
+        ? esFactura || esNotaCredito
+        : esFactura || esNotaDebito;
 });
 const emailPreviewOpen = ref(false);
 const emailPreviewTotals = computed(() => {

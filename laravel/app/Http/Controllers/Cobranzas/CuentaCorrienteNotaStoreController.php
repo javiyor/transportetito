@@ -34,12 +34,6 @@ class CuentaCorrienteNotaStoreController extends Controller
         $comprobante = DB::transaction(function () use ($data, $cuenta, $cotizacion, $signed) {
             $origen = null;
             if (! empty($data['comprobante_origen_id'])) {
-                if ($data['tipo'] !== 'nota_credito_manual') {
-                    throw ValidationException::withMessages([
-                        'comprobante_origen_id' => 'Solo se puede vincular una factura a una nota de crédito.',
-                    ]);
-                }
-
                 $origen = Comprobante::query()
                     ->whereKey($data['comprobante_origen_id'])
                     ->lockForUpdate()
@@ -52,22 +46,24 @@ class CuentaCorrienteNotaStoreController extends Controller
                 ], true);
                 $esNotaCreditoOrigen = $data['tipo'] === 'nota_debito_manual'
                     && str_starts_with($origenTipo, 'nota_credito');
+                $esNotaDebitoOrigen = $data['tipo'] === 'nota_credito_manual'
+                    && str_starts_with($origenTipo, 'nota_debito');
                 $familiaOrigen = match ((string) ($origen?->arca_tipo_cbte ?? '')) {
-                    'FA', 'FCA', 'NCA' => 'a',
-                    'FB', 'FCB', 'NCB' => 'b',
-                    'FC', 'FCC', 'NCC' => 'c',
+                    'FA', 'FCA', 'NCA', 'NDA' => 'a',
+                    'FB', 'FCB', 'NCB', 'NDB' => 'b',
+                    'FC', 'FCC', 'NCC', 'NDC' => 'c',
                     default => null,
                 };
 
                 if (! $origen
                     || (int) $origen->empresa_id !== (int) $cuenta->empresa_id
                     || (int) $origen->facturar_cuenta_id !== (int) $cuenta->id
-                    || (! $esFacturaOrigen && ! $esNotaCreditoOrigen)
+                    || (! $esFacturaOrigen && ! $esNotaCreditoOrigen && ! $esNotaDebitoOrigen)
                     || $origen->estado === 'anulada'
                     || ! $origen->arca_cae
                     || ! $familiaOrigen) {
                     throw ValidationException::withMessages([
-                        'comprobante_origen_id' => 'Elegí una factura o nota de crédito fiscal autorizada de esta cuenta corriente.',
+                        'comprobante_origen_id' => 'Elegí una factura o nota fiscal autorizada del tipo permitido para esta relación.',
                     ]);
                 }
 
