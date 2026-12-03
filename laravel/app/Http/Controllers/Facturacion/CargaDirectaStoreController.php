@@ -43,7 +43,8 @@ class CargaDirectaStoreController extends Controller
             'destino_cuenta_id' => ['required', 'integer', 'exists:tercero_cuentas,id'],
             'facturar_a_destino' => ['required', 'boolean'],
             'fecha_emision' => ['required', 'date'],
-            'tipo_arca' => ['required', 'string', 'in:FA,FB,FC,FCA,FCB,FCC'],
+            'tipo_arca' => ['required', 'string', 'in:FA,FB,FC,FCA,FCB,FCC,NDA,NDB,NDC,NDFCA,NDFCB,NDFCC'],
+            'comprobante_origen_id' => ['nullable', 'integer'],
 
             'items' => ['required', 'array', 'min:1'],
             'items.*.descripcion' => ['nullable', 'string', 'max:500'],
@@ -102,6 +103,57 @@ class CargaDirectaStoreController extends Controller
             (int) $cuentaDestino->tercero_id,
         );
         $cuentaFacturacion->loadMissing('tercero');
+        $esNotaDebito = str_starts_with((string) $data['tipo_arca'], 'ND');
+        $origenArca = null;
+        $tipoArcaFamiliaSeleccionado = match ($data['tipo_arca']) {
+            'NDA' => 'FA',
+            'NDB' => 'FB',
+            'NDC' => 'FC',
+            'NDFCA' => 'FCA',
+            'NDFCB' => 'FCB',
+            'NDFCC' => 'FCC',
+            default => null,
+        };
+
+        if ($esNotaDebito) {
+            if (empty($data['comprobante_origen_id'])) {
+                return back()->withErrors([
+                    'comprobante_origen_id' => 'Seleccioná el comprobante fiscal de origen para la nota de débito.',
+                ])->withInput();
+            }
+
+            $origenArca = Comprobante::query()->find($data['comprobante_origen_id']);
+            $origenTipo = (string) ($origenArca?->tipo ?? '');
+            $origenEsFactura = in_array($origenTipo, [
+                'factura_interna', 'factura_a', 'factura_b', 'factura_c',
+                'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
+            ], true);
+            $origenEsNotaCredito = str_starts_with($origenTipo, 'nota_credito');
+            $familiaOrigen = match ((string) ($origenArca?->arca_tipo_cbte ?? '')) {
+                'FA', 'NCA' => 'FA',
+                'FB', 'NCB' => 'FB',
+                'FC', 'NCC' => 'FC',
+                'FCA' => 'FCA',
+                'FCB' => 'FCB',
+                'FCC' => 'FCC',
+                default => null,
+            };
+
+            if (! $origenArca
+                || (int) $origenArca->empresa_id !== $empresaId
+                || (int) $origenArca->facturar_cuenta_id !== $facturarCuentaId
+                || (! $origenEsFactura && ! $origenEsNotaCredito)
+                || $origenArca->estado === 'anulada'
+                || ! $origenArca->arca_cae
+                || ! $tipoArcaFamiliaSeleccionado
+                || $familiaOrigen !== $tipoArcaFamiliaSeleccionado
+                || (string) $origenArca->moneda !== 'ARS') {
+                return back()->withErrors([
+                    'comprobante_origen_id' => 'Elegí una factura o nota de crédito autorizada del cliente y tipo ARCA seleccionados.',
+                ])->withInput();
+            }
+        }
+
         $opcionesArca = $arcaTipos->opcionesFactura(
             $empresa->condicion_iva,
             $cuentaFacturacion->tercero?->condicion_iva,
@@ -109,10 +161,21 @@ class CargaDirectaStoreController extends Controller
             $cuentaFacturacion->tercero?->cuit,
         );
         $tiposArcaPermitidos = array_column($opcionesArca, 'code');
-        if (! in_array((string) $data['tipo_arca'], $tiposArcaPermitidos, true)) {
+        $tipoFacturaParaValidar = match ($data['tipo_arca']) {
+            'NDA' => 'FA',
+            'NDB' => 'FB',
+            'NDC' => 'FC',
+            'NDFCA' => 'FCA',
+            'NDFCB' => 'FCB',
+            'NDFCC' => 'FCC',
+            default => (string) $data['tipo_arca'],
+        };
+        if (! in_array($tipoFacturaParaValidar, $tiposArcaPermitidos, true)) {
             return back()->withErrors(['tipo_arca' => 'El comprobante seleccionado no está permitido para la condición IVA del cliente.'])->withInput();
         }
-        $tipoArca = (string) $data['tipo_arca'];
+        $tipoArca = $esNotaDebito
+            ? (string) $origenArca->arca_tipo_cbte
+            : (string) $data['tipo_arca'];
 
         $pedidoRecords = [];
         $itemsData = [];
@@ -233,6 +296,10 @@ class CargaDirectaStoreController extends Controller
             'servicio_minimo' => $data['servicio_minimo'] ?? null,
             'servicio_retiro' => $data['servicio_retiro'] ?? null,
         ];
+        if ($esNotaDebito) {
+            $detalleFacturacion['nota_debito_de'] = $origenArca->id;
+            $detalleFacturacion['tipo_arca_solicitado'] = $tipoArcaSeleccionado;
+        }
 
         $maxInterno = Comprobante::query()
             ->where('empresa_id', $empresaId)
@@ -241,32 +308,38 @@ class CargaDirectaStoreController extends Controller
 
         $comprobante = DB::transaction(function () use (
             $empresaId, $facturarCuentaId, $facturarTerceroId, $cuentaDestino, $fecha, $total, $subtotalGravado, $iva,
-            $detalleFacturacion, $maxInterno, $pedidoRecords, $contrarreembolso
+            $detalleFacturacion, $maxInterno, $pedidoRecords, $contrarreembolso, $esNotaDebito, $origenArca
         ) {
             $comprobante = Comprobante::query()->create([
                 'empresa_id' => $empresaId,
-                'deposito_id' => null,
+                'deposito_id' => $esNotaDebito ? $origenArca->deposito_id : null,
                 'facturar_cuenta_id' => $facturarCuentaId,
                 'entrega_cuenta_id' => $cuentaDestino->id,
-                'tipo' => 'factura_interna',
+                'tipo' => $esNotaDebito ? 'nota_debito_interna' : 'factura_interna',
                 'estado' => 'emitida',
                 'moneda' => 'ARS',
                 'total' => $total,
                 'subtotal' => $subtotalGravado,
                 'iva_total' => $iva,
-                'numero_interno' => $maxInterno ? $maxInterno + 1 : 1,
+                'numero_interno' => $esNotaDebito ? null : ($maxInterno ? $maxInterno + 1 : 1),
                 'fecha_emision' => $fecha,
+                'comprobante_origen_id' => $esNotaDebito ? $origenArca->id : null,
+                'disponible_para_hoja_ruta' => ! $esNotaDebito,
                 'requiere_autorizacion_arca' => true,
                 'detalle_facturacion' => $detalleFacturacion,
             ]);
 
-            $createdPedidos = [];
-            foreach ($pedidoRecords as $pr) {
-                $createdPedidos[] = Pedido::query()->create($pr);
-            }
+            if ($esNotaDebito) {
+                $comprobante->pedidos()->sync($origenArca->pedidos()->pluck('pedidos.id')->all());
+            } else {
+                $createdPedidos = [];
+                foreach ($pedidoRecords as $pr) {
+                    $createdPedidos[] = Pedido::query()->create($pr);
+                }
 
-            $comprobante->pedidos()->sync(collect($createdPedidos)->pluck('id')->all());
-            $contrarreembolso->sincronizarDesdeComprobante($comprobante);
+                $comprobante->pedidos()->sync(collect($createdPedidos)->pluck('id')->all());
+                $contrarreembolso->sincronizarDesdeComprobante($comprobante);
+            }
 
             Tercero::query()
                 ->whereKey($facturarTerceroId)
@@ -276,18 +349,18 @@ class CargaDirectaStoreController extends Controller
                 'empresa_id' => $empresaId,
                 'tercero_cuenta_id' => $facturarCuentaId,
                 'fecha' => $fecha,
-                'tipo' => 'factura',
+                'tipo' => $esNotaDebito ? 'nota_debito' : 'factura',
                 'moneda' => 'ARS',
                 'cotizacion_ars' => 1,
                 'importe_signed' => $total,
                 'referencia_tipo' => 'comprobante',
                 'referencia_id' => $comprobante->id,
-                'observacion' => 'Carga directa #'.$comprobante->id,
+                'observacion' => ($esNotaDebito ? 'Nota de débito de comprobante '.$origenArca->id : 'Carga directa').' #'.$comprobante->id,
             ]);
 
             AuditLog::query()->create([
                 'user_id' => request()->user()?->id,
-                'action' => 'comprobante.carga_directa',
+                'action' => $esNotaDebito ? 'comprobante.carga_directa_nota_debito' : 'comprobante.carga_directa',
                 'subject_type' => Comprobante::class,
                 'subject_id' => $comprobante->id,
                 'context' => [
@@ -296,6 +369,8 @@ class CargaDirectaStoreController extends Controller
                     'facturar_cuenta_id' => $facturarCuentaId,
                     'entrega_cuenta_id' => $cuentaDestino->id,
                     'items_count' => count($pedidoRecords),
+                    'tipo_arca' => $esNotaDebito ? $detalleFacturacion['tipo_arca_solicitado'] : null,
+                    'comprobante_origen_id' => $esNotaDebito ? $origenArca->id : null,
                 ],
             ]);
 
@@ -356,9 +431,10 @@ class CargaDirectaStoreController extends Controller
             $emailResultado = false;
         }
 
-        $mensajeExito = "Factura #{$comprobante->id} creada (total ARS ".number_format($total, 2, ',', '.').')'.($comprobante->arca_cae ? " y autorizada en ARCA (CAE {$comprobante->arca_cae}). " : '. ').($comprobante->facturarCuenta?->nombre_cuenta ? 'Facturada a '.$comprobante->facturarCuenta->nombre_cuenta.'.' : '');
+        $nombreComprobante = $esNotaDebito ? 'Nota de débito' : 'Factura';
+        $mensajeExito = "{$nombreComprobante} #{$comprobante->id} creada (total ARS ".number_format($total, 2, ',', '.').')'.($comprobante->arca_cae ? " y autorizada en ARCA (CAE {$comprobante->arca_cae}). " : '. ').($comprobante->facturarCuenta?->nombre_cuenta ? 'Facturada a '.$comprobante->facturarCuenta->nombre_cuenta.'.' : '');
         $mensajeError = $autorizacionError
-            ? "Factura #{$comprobante->id} creada pero no se pudo autorizar en ARCA: {$autorizacionError}. Podés reintentar desde Comprobantes."
+            ? "{$nombreComprobante} #{$comprobante->id} creada pero no se pudo autorizar en ARCA: {$autorizacionError}. Podés reintentar desde Comprobantes."
             : null;
 
         if ($emailSolicitado) {

@@ -45,6 +45,33 @@ class ArcaTipoComprobanteResolver
         return $out;
     }
 
+    /**
+     * @return array<int, array{code:string,label:string}>
+     */
+    public function opcionesFacturaYNotaDebito(?string $emisorCondicionIva, ?string $clienteCondicionIva, ?float $importeTotal = null, ?string $clienteCuit = null): array
+    {
+        $facturas = $this->opcionesFactura($emisorCondicionIva, $clienteCondicionIva, $importeTotal, $clienteCuit);
+        $notasDebito = [];
+
+        foreach ($facturas as $factura) {
+            $nota = match ($factura['code']) {
+                'FA' => ['code' => 'NDA', 'label' => 'Nota de Débito A (código ARCA 02)'],
+                'FB' => ['code' => 'NDB', 'label' => 'Nota de Débito B (código ARCA 07)'],
+                'FC' => ['code' => 'NDC', 'label' => 'Nota de Débito C (código ARCA 12)'],
+                'FCA' => ['code' => 'NDFCA', 'label' => 'Nota de Débito FCE A (código ARCA 202)'],
+                'FCB' => ['code' => 'NDFCB', 'label' => 'Nota de Débito FCE B (código ARCA 207)'],
+                'FCC' => ['code' => 'NDFCC', 'label' => 'Nota de Débito FCE C (código ARCA 212)'],
+                default => null,
+            };
+
+            if ($nota) {
+                $notasDebito[] = $nota;
+            }
+        }
+
+        return [...$facturas, ...$notasDebito];
+    }
+
     public function resolverLetra(?string $emisorCondicionIva, ?string $clienteCondicionIva): string
     {
         $emisor = $this->normalizarCondicionIva($emisorCondicionIva);
@@ -69,7 +96,7 @@ class ArcaTipoComprobanteResolver
             default => null,
         };
 
-        return $base ? $base . $letra : $tipoActual;
+        return $base ? $base.$letra : $tipoActual;
     }
 
     public function permiteFacturaCredito(?string $emisorCondicionIva, ?string $clienteCondicionIva, ?float $importeTotal = null, ?string $clienteCuit = null): bool
