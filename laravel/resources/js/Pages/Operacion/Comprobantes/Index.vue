@@ -42,8 +42,15 @@ const facturaManualForm = useForm({
 });
 
 const tipoArcaGuardado = (comprobante) => {
-    const codigo = String(comprobante.arca_tipo_cbte || comprobante.detalle_facturacion?.arca_tipo_solicitado || '');
-    const mapa = { FA: '1', FB: '6', FC: '11', FE: '19', FM: '51', FCA: '201' };
+    if (comprobante.tipo === 'nota_credito_manual') return 'nota_credito_manual';
+    if (comprobante.tipo === 'nota_debito_manual') return 'nota_debito_manual';
+
+    const codigo = String(comprobante.detalle_facturacion?.arca_tipo_solicitado || comprobante.arca_tipo_cbte || '');
+    const mapa = {
+        FA: '1', FB: '6', FC: '11', FE: '19', FM: '51', FCA: '201', FCB: '206', FCC: '211',
+        NDA: '2', NDB: '7', NDC: '12', NDE: '20', NDM: '52',
+        NCA: '3', NCB: '8', NCC: '13', NCE: '21', NCM: '53',
+    };
     if (mapa[codigo]) return mapa[codigo];
 
     const codigoNormalizado = /^\d+$/.test(codigo) ? String(Number(codigo)) : codigo;
@@ -624,9 +631,18 @@ const translateLabel = (label) => {
                             <div>
                                 <InputLabel value="Tipo de comprobante" />
                                 <select v-model="facturaManualForm.tipo_arca" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
-                                    <option value="">Factura manual sin tipo ARCA</option>
+                                    <option value="">Comprobante manual sin tipo ARCA</option>
                                     <option value="nota_credito_manual">Nota de crédito manual</option>
-                                    <option v-for="tipo in arcaTiposFacturaManual" :key="tipo.codigo" :value="tipo.codigo">{{ tipo.descripcion }}</option>
+                                    <option value="nota_debito_manual">Nota de débito manual</option>
+                                    <optgroup label="Facturas ARCA">
+                                        <option v-for="tipo in arcaTiposFacturaManual.filter((tipo) => tipo.codigo === '1' || tipo.codigo === '6' || tipo.codigo === '11' || tipo.codigo === '19' || tipo.codigo === '34' || tipo.codigo === '51' || tipo.codigo === '201' || tipo.codigo === '206' || tipo.codigo === '211')" :key="tipo.codigo" :value="tipo.codigo">{{ tipo.descripcion }}</option>
+                                    </optgroup>
+                                    <optgroup label="Notas de débito ARCA">
+                                        <option v-for="tipo in arcaTiposFacturaManual.filter((tipo) => ['2', '7', '12', '20', '35', '52', '202', '207', '212'].includes(tipo.codigo))" :key="tipo.codigo" :value="tipo.codigo">{{ tipo.descripcion }}</option>
+                                    </optgroup>
+                                    <optgroup label="Notas de crédito ARCA">
+                                        <option v-for="tipo in arcaTiposFacturaManual.filter((tipo) => ['3', '8', '13', '21', '36', '53', '203', '208', '213'].includes(tipo.codigo))" :key="tipo.codigo" :value="tipo.codigo">{{ tipo.descripcion }}</option>
+                                    </optgroup>
                                 </select>
                                 <InputError :message="facturaManualForm.errors.tipo_arca" />
                             </div>

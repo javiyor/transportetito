@@ -257,7 +257,10 @@ class ComprobanteIndexController extends Controller
                 'manual_editable' => (int) $comprobante->empresa_id === $empresaId
                     && (bool) data_get($comprobante->detalle_facturacion, 'manual')
                     && (str_starts_with((string) $comprobante->tipo, 'factura')
-                        || (string) $comprobante->tipo === 'nota_credito_manual'),
+                        || in_array((string) $comprobante->tipo, [
+                            'nota_credito_manual', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c', 'nota_credito_e', 'nota_credito_m',
+                            'nota_debito_manual', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c', 'nota_debito_e', 'nota_debito_m',
+                        ], true)),
                 'credit_summary' => [
                     'credito_emitido' => $creditoEmitido,
                     'saldo_acreditable' => (string) $comprobante->tipo === 'factura_interna'
@@ -289,6 +292,26 @@ class ComprobanteIndexController extends Controller
                 ['codigo' => '34', 'descripcion' => 'Factura M'],
                 ['codigo' => '51', 'descripcion' => 'Factura M'],
                 ['codigo' => '201', 'descripcion' => 'Factura de crédito A'],
+                ['codigo' => '206', 'descripcion' => 'Factura de crédito B'],
+                ['codigo' => '211', 'descripcion' => 'Factura de crédito C'],
+                ['codigo' => '2', 'descripcion' => 'Nota de débito A'],
+                ['codigo' => '7', 'descripcion' => 'Nota de débito B'],
+                ['codigo' => '12', 'descripcion' => 'Nota de débito C'],
+                ['codigo' => '20', 'descripcion' => 'Nota de débito E'],
+                ['codigo' => '35', 'descripcion' => 'Nota de débito M'],
+                ['codigo' => '52', 'descripcion' => 'Nota de débito M'],
+                ['codigo' => '202', 'descripcion' => 'Nota de débito FCE A'],
+                ['codigo' => '207', 'descripcion' => 'Nota de débito FCE B'],
+                ['codigo' => '212', 'descripcion' => 'Nota de débito FCE C'],
+                ['codigo' => '3', 'descripcion' => 'Nota de crédito A'],
+                ['codigo' => '8', 'descripcion' => 'Nota de crédito B'],
+                ['codigo' => '13', 'descripcion' => 'Nota de crédito C'],
+                ['codigo' => '21', 'descripcion' => 'Nota de crédito E'],
+                ['codigo' => '36', 'descripcion' => 'Nota de crédito M'],
+                ['codigo' => '53', 'descripcion' => 'Nota de crédito M'],
+                ['codigo' => '203', 'descripcion' => 'Nota de crédito FCE A'],
+                ['codigo' => '208', 'descripcion' => 'Nota de crédito FCE B'],
+                ['codigo' => '213', 'descripcion' => 'Nota de crédito FCE C'],
             ],
             'comprobantes' => $comprobantes,
         ]);
