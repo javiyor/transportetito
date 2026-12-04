@@ -226,6 +226,9 @@ class ComprobanteIndexController extends Controller
                     : null,
                 'arca_motivo' => $comprobante->arca_error ?: ($motivosAutorizacion[$comprobante->id] ?? null),
                 'arca_reintento_permitido' => (int) $comprobante->empresa_id === $empresaId,
+                'manual_editable' => (int) $comprobante->empresa_id === $empresaId
+                    && (bool) data_get($comprobante->detalle_facturacion, 'manual')
+                    && str_starts_with((string) $comprobante->tipo, 'factura'),
                 'credit_summary' => [
                     'credito_emitido' => $creditoEmitido,
                     'saldo_acreditable' => (string) $comprobante->tipo === 'factura_interna'
@@ -244,6 +247,20 @@ class ComprobanteIndexController extends Controller
                 'cliente' => $fCliente !== '' ? $fCliente : null,
             ],
             'empresas' => Empresa::query()->whereIn('id', $empresaIds)->orderBy('razon_social')->get(['id', 'razon_social']),
+            'cuentas' => TerceroCuenta::query()
+                ->where('empresa_id', $empresaId)
+                ->with('tercero:id,razon_social,cuit')
+                ->orderBy('nombre_cuenta')
+                ->get(['id', 'tercero_id', 'nombre_cuenta']),
+            'arcaTiposFacturaManual' => [
+                ['codigo' => '1', 'descripcion' => 'Factura A'],
+                ['codigo' => '6', 'descripcion' => 'Factura B'],
+                ['codigo' => '11', 'descripcion' => 'Factura C'],
+                ['codigo' => '19', 'descripcion' => 'Factura E'],
+                ['codigo' => '34', 'descripcion' => 'Factura M'],
+                ['codigo' => '51', 'descripcion' => 'Factura M'],
+                ['codigo' => '201', 'descripcion' => 'Factura de crédito A'],
+            ],
             'comprobantes' => $comprobantes,
         ]);
     }

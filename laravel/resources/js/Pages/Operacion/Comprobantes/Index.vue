@@ -3,17 +3,86 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BackLink from '@/Components/BackLink.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import DialogModal from '@/Components/DialogModal.vue';
+import TextInput from '@/Components/TextInput.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import InputError from '@/Components/InputError.vue';
 import { formatNum } from '@/Utils/format.js';
 import { ref } from 'vue';
 
 const props = defineProps({
     filters: Object,
     empresas: Array,
+    cuentas: Array,
+    arcaTiposFacturaManual: Array,
     comprobantes: Object,
 });
 const page = usePage();
 const emailEnviandoId = ref(null);
 const eliminandoManualId = ref(null);
+const editandoManual = ref(false);
+const facturaManualForm = useForm({
+    facturar_cuenta_id: '',
+    entrega_cuenta_id: '',
+    fecha_emision: '',
+    moneda: 'ARS',
+    tipo_arca: '',
+    total: '',
+    subtotal: '',
+    iva_total: '',
+    tributos_total: '',
+    discrimina: false,
+    disponible_para_hoja_ruta: false,
+    arca_punto_venta: '',
+    arca_numero: '',
+    arca_cae: '',
+    arca_cae_vto: '',
+    observacion: '',
+});
+
+const tipoArcaGuardado = (comprobante) => {
+    const codigo = String(comprobante.arca_tipo_cbte || comprobante.detalle_facturacion?.arca_tipo_solicitado || '');
+    const mapa = { FA: '1', FB: '6', FC: '11', FE: '19', FM: '51', FCA: '201' };
+    if (mapa[codigo]) return mapa[codigo];
+
+    const codigoNormalizado = /^\d+$/.test(codigo) ? String(Number(codigo)) : codigo;
+    return (props.arcaTiposFacturaManual || []).some((tipo) => tipo.codigo === codigoNormalizado)
+        ? codigoNormalizado
+        : codigo;
+};
+
+const abrirEdicionManual = (comprobante) => {
+    if (!comprobante.manual_editable) return;
+
+    facturaManualForm.clearErrors();
+    facturaManualForm.facturar_cuenta_id = comprobante.facturar_cuenta_id || '';
+    facturaManualForm.entrega_cuenta_id = comprobante.entrega_cuenta_id || comprobante.facturar_cuenta_id || '';
+    facturaManualForm.fecha_emision = String(comprobante.fecha_emision || '').slice(0, 10);
+    facturaManualForm.moneda = comprobante.moneda || 'ARS';
+    facturaManualForm.tipo_arca = tipoArcaGuardado(comprobante);
+    facturaManualForm.total = comprobante.total ?? '';
+    facturaManualForm.subtotal = comprobante.subtotal ?? '';
+    facturaManualForm.iva_total = comprobante.iva_total ?? '';
+    facturaManualForm.tributos_total = comprobante.tributos_total ?? 0;
+    facturaManualForm.discrimina = !!comprobante.detalle_facturacion?.discrimina;
+    facturaManualForm.disponible_para_hoja_ruta = !!comprobante.disponible_para_hoja_ruta;
+    facturaManualForm.arca_punto_venta = comprobante.arca_punto_venta ?? '';
+    facturaManualForm.arca_numero = comprobante.arca_numero ?? '';
+    facturaManualForm.arca_cae = comprobante.arca_cae || '';
+    facturaManualForm.arca_cae_vto = String(comprobante.arca_cae_vto || '').slice(0, 10);
+    facturaManualForm.observacion = comprobante.detalle_facturacion?.observacion || '';
+    editandoManual.value = comprobante.id;
+};
+
+const guardarEdicionManual = () => {
+    if (!editandoManual.value) return;
+
+    facturaManualForm.put(route('operacion.comprobantes.update', editandoManual.value), {
+        preserveScroll: true,
+        onSuccess: () => { editandoManual.value = false; },
+    });
+};
 
 const form = useForm({
     tipo: props.filters?.tipo || 'todos',
@@ -304,6 +373,7 @@ const translateLabel = (label) => {
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 <a :href="route('operacion.comprobantes.print', c.id)" target="_blank" class="text-sm text-indigo-600 hover:text-indigo-800">Ver</a>
+                                <button v-if="c.manual_editable" type="button" class="text-xs text-indigo-700 hover:text-indigo-900" @click="abrirEdicionManual(c)">Editar factura</button>
                                 <button
                                     v-if="c.email_facturacion && c.puede_enviar_email"
                                     type="button"
@@ -439,6 +509,7 @@ const translateLabel = (label) => {
                                 </td>
                                 <td class="px-1 py-1 text-right whitespace-nowrap">
                                     <div class="flex justify-end gap-1">
+                                        <button v-if="c.manual_editable" type="button" class="text-indigo-700 hover:text-indigo-900" @click.stop="abrirEdicionManual(c)">Editar</button>
                                         <button
                                             v-if="c.email_facturacion && c.puede_enviar_email"
                                             type="button"
@@ -483,6 +554,111 @@ const translateLabel = (label) => {
                     </div>
                 </div>
             </div>
+
+            <DialogModal :show="!!editandoManual" max-width="2xl" @close="editandoManual = false">
+                <template #title>Editar factura manual</template>
+                <template #content>
+                    <form class="space-y-4" @submit.prevent="guardarEdicionManual">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div>
+                                <InputLabel value="Cliente facturado" />
+                                <select v-model="facturaManualForm.facturar_cuenta_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                    <option value="">Seleccionar cliente...</option>
+                                    <option v-for="cuenta in cuentas" :key="cuenta.id" :value="cuenta.id">{{ cuenta.nombre_cuenta || cuenta.tercero?.razon_social }} · {{ cuenta.tercero?.cuit || 'Sin CUIT' }}</option>
+                                </select>
+                                <InputError :message="facturaManualForm.errors.facturar_cuenta_id" />
+                            </div>
+                            <div>
+                                <InputLabel value="Destinatario / entrega" />
+                                <select v-model="facturaManualForm.entrega_cuenta_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                    <option value="">Seleccionar destinatario...</option>
+                                    <option v-for="cuenta in cuentas" :key="cuenta.id" :value="cuenta.id">{{ cuenta.nombre_cuenta || cuenta.tercero?.razon_social }} · {{ cuenta.tercero?.cuit || 'Sin CUIT' }}</option>
+                                </select>
+                                <InputError :message="facturaManualForm.errors.entrega_cuenta_id" />
+                            </div>
+                            <div>
+                                <InputLabel value="Fecha de emisión" />
+                                <TextInput v-model="facturaManualForm.fecha_emision" type="date" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.fecha_emision" />
+                            </div>
+                            <div>
+                                <InputLabel value="Moneda" />
+                                <select v-model="facturaManualForm.moneda" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                    <option v-for="moneda in ['ARS', 'USD', 'EUR', 'BRL']" :key="moneda" :value="moneda">{{ moneda }}</option>
+                                </select>
+                                <InputError :message="facturaManualForm.errors.moneda" />
+                            </div>
+                            <div>
+                                <InputLabel value="Tipo de comprobante" />
+                                <select v-model="facturaManualForm.tipo_arca" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
+                                    <option value="">Factura manual sin tipo ARCA</option>
+                                    <option v-for="tipo in arcaTiposFacturaManual" :key="tipo.codigo" :value="tipo.codigo">{{ tipo.descripcion }}</option>
+                                </select>
+                                <InputError :message="facturaManualForm.errors.tipo_arca" />
+                            </div>
+                            <div>
+                                <InputLabel value="Total" />
+                                <TextInput v-model="facturaManualForm.total" type="number" min="0.01" step="0.01" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.total" />
+                            </div>
+                            <div>
+                                <InputLabel value="Subtotal neto" />
+                                <TextInput v-model="facturaManualForm.subtotal" type="number" min="0" step="0.01" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.subtotal" />
+                            </div>
+                            <div>
+                                <InputLabel value="IVA" />
+                                <TextInput v-model="facturaManualForm.iva_total" type="number" min="0" step="0.01" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.iva_total" />
+                            </div>
+                            <div>
+                                <InputLabel value="Otros tributos" />
+                                <TextInput v-model="facturaManualForm.tributos_total" type="number" min="0" step="0.01" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.tributos_total" />
+                            </div>
+                            <div>
+                                <InputLabel value="Punto de venta" />
+                                <TextInput v-model="facturaManualForm.arca_punto_venta" type="number" min="1" max="9999" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.arca_punto_venta" />
+                            </div>
+                            <div>
+                                <InputLabel value="Número" />
+                                <TextInput v-model="facturaManualForm.arca_numero" type="number" min="1" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.arca_numero" />
+                            </div>
+                            <div>
+                                <InputLabel value="CAE" />
+                                <TextInput v-model="facturaManualForm.arca_cae" type="text" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.arca_cae" />
+                            </div>
+                            <div>
+                                <InputLabel value="Vencimiento CAE" />
+                                <TextInput v-model="facturaManualForm.arca_cae_vto" type="date" class="mt-1 block w-full" />
+                                <InputError :message="facturaManualForm.errors.arca_cae_vto" />
+                            </div>
+                        </div>
+                        <label class="flex items-center gap-2 text-sm text-gray-700">
+                            <input v-model="facturaManualForm.discrimina" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                            La factura discrimina subtotal e IVA
+                        </label>
+                        <label class="flex items-center gap-2 text-sm text-gray-700">
+                            <input v-model="facturaManualForm.disponible_para_hoja_ruta" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                            Disponible para hoja de ruta
+                        </label>
+                        <div>
+                            <InputLabel value="Observación" />
+                            <textarea v-model="facturaManualForm.observacion" rows="2" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm"></textarea>
+                            <InputError :message="facturaManualForm.errors.observacion" />
+                        </div>
+                    </form>
+                </template>
+                <template #footer>
+                    <SecondaryButton type="button" @click="editandoManual = false">Cancelar</SecondaryButton>
+                    <PrimaryButton class="ms-3" :disabled="facturaManualForm.processing" @click="guardarEdicionManual">
+                        {{ facturaManualForm.processing ? 'Guardando...' : 'Guardar cambios' }}
+                    </PrimaryButton>
+                </template>
+            </DialogModal>
         </div>
     </AppLayout>
 </template>
