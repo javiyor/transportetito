@@ -7,9 +7,11 @@ use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\ManifiestoIngreso;
 use App\Models\TarifaRelacion;
+use App\Models\TerceroCuenta;
 use App\Services\Arca\ArcaTipoComprobanteResolver;
 use App\Services\Moneda\TipoCambioResolver;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ManifiestoShowController extends Controller
@@ -67,12 +69,12 @@ class ManifiestoShowController extends Controller
         if (empty($manifiesto->chofer)) {
             try {
                 $pedidoExternalIds = $manifiesto->pedidos->pluck('external_carga_id')->filter()->toArray();
-                if (!empty($pedidoExternalIds)) {
-                    $row = \Illuminate\Support\Facades\DB::connection('mysql_external')->selectOne(
-                        "select cd.nomchof as chofer from carga c left join cargaporenvio cpe on cpe.idcarga = c.id left join hojaderuta hr on cpe.idenvio = hr.id left join conductores cd on hr.idchofer = cd.nrochof where c.id in (".implode(',', array_fill(0, count($pedidoExternalIds), '?')).") and cd.nomchof is not null limit 1",
+                if (! empty($pedidoExternalIds)) {
+                    $row = DB::connection('mysql_external')->selectOne(
+                        'select cd.nomchof as chofer from carga c left join cargaporenvio cpe on cpe.idcarga = c.id left join hojaderuta hr on cpe.idenvio = hr.id left join conductores cd on hr.idchofer = cd.nrochof where c.id in ('.implode(',', array_fill(0, count($pedidoExternalIds), '?')).') and cd.nomchof is not null limit 1',
                         $pedidoExternalIds
                     );
-                    if ($row && !empty($row->chofer)) {
+                    if ($row && ! empty($row->chofer)) {
                         $manifiesto->chofer = $row->chofer;
                     }
                 }
@@ -100,6 +102,11 @@ class ManifiestoShowController extends Controller
         }
 
         $empresas = Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social', 'factura_sin_iva']);
+        $cuentas = TerceroCuenta::query()
+            ->where('empresa_id', $manifiesto->empresa_id)
+            ->with('tercero:id,cuit,razon_social,condicion_iva,empresa_facturadora_preferida_id')
+            ->orderBy('nombre_cuenta')
+            ->get(['id', 'empresa_id', 'tercero_id', 'nombre_cuenta', 'numero_cliente']);
 
         return Inertia::render('Facturacion/Manifiestos/Show', [
             'manifiesto' => $manifiesto,
@@ -107,6 +114,7 @@ class ManifiestoShowController extends Controller
             'tarifas' => $tarifas,
             'cotizacionesReferencia' => $cotizacionesReferencia,
             'empresas' => $empresas,
+            'cuentas' => $cuentas,
         ]);
     }
 }

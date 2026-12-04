@@ -117,6 +117,7 @@ use App\Http\Controllers\Finanzas\ResumenArcaController;
 use App\Http\Controllers\Admin\ArcaCertificateController;
 use App\Http\Controllers\Facturacion\ManifiestoIndexController;
 use App\Http\Controllers\Facturacion\ManifiestoShowController;
+use App\Http\Controllers\Facturacion\ManifiestoFacturaPreparacionUpdateController;
 use App\Http\Controllers\Facturacion\ImportarFacturasIndexController;
 use App\Http\Controllers\Facturacion\ImportarFacturasCsvStoreController;
 use App\Http\Controllers\Facturacion\ImportarFacturasArcaStoreController;
@@ -318,6 +319,7 @@ Route::middleware([
         Route::redirect('/', '/facturacion/manifiestos')->name('index');
         Route::get('/manifiestos', ManifiestoIndexController::class)->name('manifiestos.index');
         Route::get('/manifiestos/{manifiesto}', ManifiestoShowController::class)->name('manifiestos.show');
+        Route::put('/manifiestos/{manifiesto}/editar-factura', ManifiestoFacturaPreparacionUpdateController::class)->name('manifiestos.editar-factura');
         Route::get('/manual', \App\Http\Controllers\Facturacion\ManualInvoiceCreateController::class)->name('manual.create');
         Route::post('/manual', \App\Http\Controllers\Facturacion\ManualInvoiceStoreController::class)->name('manual.store');
         Route::get('/carga-directa', \App\Http\Controllers\Facturacion\CargaDirectaCreateController::class)->name('carga-directa.create');
