@@ -61,7 +61,7 @@ const abrirEdicionManual = (comprobante) => {
     facturaManualForm.fecha_emision = String(comprobante.fecha_emision || '').slice(0, 10);
     facturaManualForm.moneda = comprobante.moneda || 'ARS';
     facturaManualForm.tipo_arca = tipoArcaGuardado(comprobante);
-    facturaManualForm.total = comprobante.total ?? '';
+    facturaManualForm.total = Math.abs(Number(comprobante.total ?? 0)) || '';
     facturaManualForm.subtotal = comprobante.subtotal ?? '';
     facturaManualForm.iva_total = comprobante.iva_total ?? '';
     facturaManualForm.tributos_total = comprobante.tributos_total ?? 0;
@@ -406,7 +406,7 @@ const translateLabel = (label) => {
                             </div>
                             <div class="flex flex-col items-end gap-1">
                                 <a :href="route('operacion.comprobantes.print', c.id)" target="_blank" class="text-sm text-indigo-600 hover:text-indigo-800">Ver</a>
-                                <button v-if="c.manual_editable" type="button" class="text-xs text-indigo-700 hover:text-indigo-900" @click="abrirEdicionManual(c)">Editar factura</button>
+                                <button v-if="c.manual_editable" type="button" class="text-xs text-indigo-700 hover:text-indigo-900" @click="abrirEdicionManual(c)">Editar comprobante</button>
                                 <button
                                     v-if="c.email_facturacion && c.puede_enviar_email"
                                     type="button"
@@ -589,7 +589,7 @@ const translateLabel = (label) => {
             </div>
 
             <DialogModal :show="!!editandoManual" max-width="2xl" @close="editandoManual = false">
-                <template #title>Editar factura manual</template>
+                <template #title>Editar comprobante manual</template>
                 <template #content>
                     <form class="space-y-4" @submit.prevent="guardarEdicionManual">
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -625,6 +625,7 @@ const translateLabel = (label) => {
                                 <InputLabel value="Tipo de comprobante" />
                                 <select v-model="facturaManualForm.tipo_arca" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
                                     <option value="">Factura manual sin tipo ARCA</option>
+                                    <option value="nota_credito_manual">Nota de crédito manual</option>
                                     <option v-for="tipo in arcaTiposFacturaManual" :key="tipo.codigo" :value="tipo.codigo">{{ tipo.descripcion }}</option>
                                 </select>
                                 <InputError :message="facturaManualForm.errors.tipo_arca" />

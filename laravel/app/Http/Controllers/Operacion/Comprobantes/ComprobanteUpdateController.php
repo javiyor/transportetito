@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Operacion\Comprobantes;
 
 use App\Http\Controllers\Controller;
-use App\Models\AuditLog;
 use App\Models\AsientoContable;
+use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
 use App\Models\TerceroCuenta;
@@ -31,8 +31,7 @@ class ComprobanteUpdateController extends Controller
         Comprobante $comprobante,
         TipoCambioResolver $tipoCambioResolver,
         ContabilizadorService $contabilizador
-    ): RedirectResponse
-    {
+    ): RedirectResponse {
         abort_unless((int) $comprobante->empresa_id === (int) ($request->user()->current_empresa_id ?: 0), 404);
 
         if ($this->esFacturaManual($comprobante)) {
@@ -83,6 +82,7 @@ class ComprobanteUpdateController extends Controller
         });
 
         $nombre = $nuevaCuenta?->tercero?->razon_social ?? 'Sin cliente';
+
         return back()->with('success', "Comprobante actualizado: cliente asignado a {$nombre}.");
     }
 
@@ -97,7 +97,7 @@ class ComprobanteUpdateController extends Controller
             'entrega_cuenta_id' => ['required', 'integer', 'exists:tercero_cuentas,id'],
             'fecha_emision' => ['required', 'date'],
             'moneda' => ['required', 'in:ARS,USD,EUR,BRL'],
-            'tipo_arca' => ['nullable', 'string', 'in:1,6,11,19,34,51,201'],
+            'tipo_arca' => ['nullable', 'string', 'in:nota_credito_manual,1,6,11,19,34,51,201'],
             'total' => ['required', 'numeric', 'gt:0'],
             'subtotal' => ['nullable', 'numeric', 'min:0'],
             'iva_total' => ['nullable', 'numeric', 'min:0'],
@@ -115,8 +115,12 @@ class ComprobanteUpdateController extends Controller
         $cuentaEntrega = TerceroCuenta::query()->where('empresa_id', $comprobante->empresa_id)->findOrFail($data['entrega_cuenta_id']);
         $tipoArcaSeleccionado = (string) ($data['tipo_arca'] ?? '');
         $tipoArca = self::TIPOS_FACTURA_MANUAL[$tipoArcaSeleccionado] ?? null;
+        $esNotaCreditoManual = $tipoArcaSeleccionado === 'nota_credito_manual';
         $tieneCae = trim((string) ($data['arca_cae'] ?? '')) !== '';
 
+        if ($esNotaCreditoManual && $tieneCae) {
+            return back()->withErrors(['arca_cae' => 'Para cargar un CAE de nota de crédito, seleccioná el tipo ARCA correspondiente.'])->withInput();
+        }
         if ($tieneCae && ! $tipoArca) {
             return back()->withErrors(['tipo_arca' => 'Seleccioná el tipo ARCA para una factura con CAE.'])->withInput();
         }
@@ -124,11 +128,14 @@ class ComprobanteUpdateController extends Controller
             return back()->withErrors(['arca_cae' => 'Este tipo de factura requiere que cargues el CAE.'])->withInput();
         }
 
-        $requiereAutorizacionArca = ! $tieneCae && (bool) ($tipoArca['puede_pendiente'] ?? false);
-        $tipo = $requiereAutorizacionArca ? 'factura_interna' : ($tipoArca['tipo'] ?? 'factura_manual');
+        $requiereAutorizacionArca = ! $esNotaCreditoManual && ! $tieneCae && (bool) ($tipoArca['puede_pendiente'] ?? false);
+        $tipo = $esNotaCreditoManual
+            ? 'nota_credito_manual'
+            : ($requiereAutorizacionArca ? 'factura_interna' : ($tipoArca['tipo'] ?? 'factura_manual'));
+        $esNotaCredito = $esNotaCreditoManual;
         $arcaTipoCbte = $tieneCae ? $tipoArca['arca'] : null;
         $discrimina = (bool) ($data['discrimina'] ?? false);
-        $disponibleHojaRuta = (bool) ($data['disponible_para_hoja_ruta'] ?? false);
+        $disponibleHojaRuta = ! $esNotaCredito && (bool) ($data['disponible_para_hoja_ruta'] ?? false);
         $cotizacion = ['tasa_ars' => 1];
         if ($requiereAutorizacionArca && $data['moneda'] !== 'ARS') {
             $cotizacion = $tipoCambioResolver->resolver($comprobante->empresa, $data['moneda'], $data['fecha_emision']);
@@ -138,6 +145,10 @@ class ComprobanteUpdateController extends Controller
         $detalle['manual'] = true;
         $detalle['observacion'] = $data['observacion'] ?? null;
         $detalle['discrimina'] = $discrimina;
+        $detalle['nota_credito_manual'] = $esNotaCreditoManual;
+        $detalle['motivo_nota_credito'] = $esNotaCreditoManual
+            ? ($data['observacion'] ?: 'Nota de crédito manual')
+            : null;
         $detalle['arca_tipo_solicitado'] = $tipoArcaSeleccionado ?: null;
         $detalle['disponible_para_hoja_ruta_solicitada'] = $disponibleHojaRuta;
         $detalle['calculo'] = array_merge((array) ($detalle['calculo'] ?? []), [
@@ -171,7 +182,8 @@ class ComprobanteUpdateController extends Controller
             $data,
             $tipo,
             $tipoArcaSeleccionado,
-            $tieneCae,
+            $esNotaCredito,
+            $esNotaCreditoManual,
             $arcaTipoCbte,
             $requiereAutorizacionArca,
             $discrimina,
@@ -186,37 +198,42 @@ class ComprobanteUpdateController extends Controller
                 'entrega_cuenta_id' => $cuentaEntrega->id,
                 'tipo' => $tipo,
                 'moneda' => $data['moneda'],
-                'total' => abs((float) $data['total']),
+                'total' => $esNotaCredito ? -abs((float) $data['total']) : abs((float) $data['total']),
                 'subtotal' => $discrimina ? (float) ($data['subtotal'] ?? $data['total']) : null,
                 'iva_total' => $discrimina ? (float) ($data['iva_total'] ?? 0) : null,
                 'tributos_total' => (float) ($data['tributos_total'] ?? 0),
                 'fecha_emision' => $data['fecha_emision'],
                 'disponible_para_hoja_ruta' => $disponibleHojaRuta,
                 'requiere_autorizacion_arca' => $requiereAutorizacionArca,
-                'arca_punto_venta' => $tieneCae ? ($data['arca_punto_venta'] ?? null) : null,
+                'arca_punto_venta' => $data['arca_punto_venta'] ?? null,
                 'arca_tipo_cbte' => $arcaTipoCbte,
-                'arca_numero' => $tieneCae ? ($data['arca_numero'] ?? null) : null,
-                'arca_cae' => $tieneCae ? ($data['arca_cae'] ?? null) : null,
-                'arca_cae_vto' => $tieneCae ? ($data['arca_cae_vto'] ?? null) : null,
+                'arca_numero' => $data['arca_numero'] ?? null,
+                'arca_cae' => $data['arca_cae'] ?? null,
+                'arca_cae_vto' => $data['arca_cae_vto'] ?? null,
                 'arca_resultado' => null,
                 'arca_error' => null,
                 'arca_request_id' => null,
                 'detalle_facturacion' => $detalle,
+                'motivo' => $esNotaCreditoManual
+                    ? ($data['observacion'] ?: 'Nota de crédito manual')
+                    : $comprobante->motivo,
             ]);
 
             $movimiento = CtaCteMovimiento::query()
                 ->where('referencia_tipo', 'comprobante')
                 ->where('referencia_id', $comprobante->id);
             $valoresMovimiento = [
-                    'empresa_id' => $comprobante->empresa_id,
-                    'tercero_cuenta_id' => $cuenta->id,
-                    'fecha' => $data['fecha_emision'],
-                    'tipo' => 'factura',
-                    'moneda' => $data['moneda'],
-                    'cotizacion_ars' => $cotizacion['tasa_ars'] ?? 1,
-                    'importe_signed' => abs((float) $data['total']),
-                    'observacion' => 'Carga manual #'.$comprobante->id,
-                ];
+                'empresa_id' => $comprobante->empresa_id,
+                'tercero_cuenta_id' => $cuenta->id,
+                'fecha' => $data['fecha_emision'],
+                'tipo' => $esNotaCredito ? 'nota_credito' : 'factura',
+                'moneda' => $data['moneda'],
+                'cotizacion_ars' => $cotizacion['tasa_ars'] ?? 1,
+                'importe_signed' => $esNotaCredito ? -abs((float) $data['total']) : abs((float) $data['total']),
+                'observacion' => $esNotaCreditoManual
+                    ? ($data['observacion'] ?: 'Nota de crédito manual')
+                    : 'Carga manual #'.$comprobante->id,
+            ];
             if ($movimiento->exists()) {
                 $movimiento->update($valoresMovimiento);
             } else {
@@ -234,7 +251,12 @@ class ComprobanteUpdateController extends Controller
                 $asiento->lineas()->delete();
                 $asiento->delete();
             }
-            $contabilizador->contabilizarVenta($comprobante->fresh(['empresa', 'facturarCuenta']));
+            $comprobanteActualizado = $comprobante->fresh(['empresa', 'facturarCuenta']);
+            if ($esNotaCredito) {
+                $contabilizador->contabilizarNotaCredito($comprobanteActualizado);
+            } else {
+                $contabilizador->contabilizarVenta($comprobanteActualizado);
+            }
 
             AuditLog::query()->create([
                 'user_id' => $request->user()->id,
@@ -249,7 +271,7 @@ class ComprobanteUpdateController extends Controller
                         'tipo' => $tipo,
                         'tipo_arca' => $tipoArcaSeleccionado,
                         'moneda' => $data['moneda'],
-                        'total' => $data['total'],
+                        'total' => $esNotaCredito ? -abs((float) $data['total']) : abs((float) $data['total']),
                         'subtotal' => $data['subtotal'] ?? null,
                         'iva_total' => $data['iva_total'] ?? null,
                         'tributos_total' => $data['tributos_total'] ?? 0,
@@ -265,6 +287,7 @@ class ComprobanteUpdateController extends Controller
     private function esFacturaManual(Comprobante $comprobante): bool
     {
         return (bool) data_get($comprobante->detalle_facturacion, 'manual')
-            && str_starts_with((string) $comprobante->tipo, 'factura');
+            && (str_starts_with((string) $comprobante->tipo, 'factura')
+                || (string) $comprobante->tipo === 'nota_credito_manual');
     }
 }

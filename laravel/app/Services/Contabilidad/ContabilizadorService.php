@@ -73,7 +73,7 @@ class ContabilizadorService
         $cuentaIvaDebito = $empresa->getCuentaContable('iva_debito');
         $cuentaTributos = $empresa->getCuentaContable('tributos_ventas');
 
-        return DB::transaction(function () use ($notaCredito, $empresa, $cuentaDeudores, $cuentaVentas, $cuentaIvaDebito) {
+        return DB::transaction(function () use ($notaCredito, $empresa, $cuentaDeudores, $cuentaVentas, $cuentaIvaDebito, $cuentaTributos) {
             $asiento = AsientoContable::create([
                 'empresa_id' => $empresa->id,
                 'fecha' => $notaCredito->fecha_emision,
@@ -84,16 +84,20 @@ class ContabilizadorService
                 'descripcion' => 'NC: '.$notaCredito->tipo.' #'.$notaCredito->numero_interno,
             ]);
 
-            $total = (float) $notaCredito->total;
-            $subtotal = (float) ($notaCredito->subtotal ?: 0);
-            $ivaTotal = (float) ($notaCredito->iva_total ?: 0);
+            $total = abs((float) $notaCredito->total);
+            $subtotal = abs((float) ($notaCredito->subtotal ?: 0));
+            $ivaTotal = abs((float) ($notaCredito->iva_total ?: 0));
+            $tributosTotal = abs((float) ($notaCredito->tributos_total ?: 0));
 
-            $ventasImporte = $subtotal > 0 ? $subtotal : max($total - $ivaTotal, 0);
+            $ventasImporte = $subtotal > 0 ? $subtotal : max($total - $ivaTotal - $tributosTotal, 0);
             if ($ventasImporte > 0) {
                 $this->addLinea($asiento, $cuentaVentas, null, $ventasImporte, 0, 'Reversion subtotal NC');
             }
             if ($ivaTotal > 0) {
                 $this->addLinea($asiento, $cuentaIvaDebito, null, $ivaTotal, 0, 'Reversion IVA NC');
+            }
+            if ($tributosTotal > 0) {
+                $this->addLinea($asiento, $cuentaTributos, null, $tributosTotal, 0, 'Reversion tributos NC');
             }
             $this->addLinea($asiento, $cuentaDeudores, $notaCredito->facturarCuenta, 0, $total, 'Cancelacion de credito NC');
 

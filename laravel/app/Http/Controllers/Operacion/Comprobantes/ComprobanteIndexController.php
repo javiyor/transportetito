@@ -256,7 +256,8 @@ class ComprobanteIndexController extends Controller
                 'arca_reintento_permitido' => (int) $comprobante->empresa_id === $empresaId,
                 'manual_editable' => (int) $comprobante->empresa_id === $empresaId
                     && (bool) data_get($comprobante->detalle_facturacion, 'manual')
-                    && str_starts_with((string) $comprobante->tipo, 'factura'),
+                    && (str_starts_with((string) $comprobante->tipo, 'factura')
+                        || (string) $comprobante->tipo === 'nota_credito_manual'),
                 'credit_summary' => [
                     'credito_emitido' => $creditoEmitido,
                     'saldo_acreditable' => (string) $comprobante->tipo === 'factura_interna'
