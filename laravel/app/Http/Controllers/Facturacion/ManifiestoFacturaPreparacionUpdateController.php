@@ -25,9 +25,9 @@ class ManifiestoFacturaPreparacionUpdateController extends Controller
         $data = $request->validate([
             'remitente_cuenta_id' => ['required', 'integer', 'exists:tercero_cuentas,id'],
             'destinatario_cuenta_id' => ['required', 'integer', 'exists:tercero_cuentas,id'],
+            'facturar_en_destino' => ['required', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.pedido_id' => ['required', 'integer', 'distinct'],
-            'items.*.paga' => ['required', 'in:origen,destino'],
             'items.*.remito_numero' => ['nullable', 'string', 'max:255'],
             'items.*.bultos' => ['required', 'integer', 'min:0'],
             'items.*.palets' => ['required', 'integer', 'min:0'],
@@ -95,7 +95,7 @@ class ManifiestoFacturaPreparacionUpdateController extends Controller
                     'palets' => $item['palets'],
                     'valor_declarado' => $item['valor_declarado'],
                     'cr_importe' => $item['cr_importe'] ?? null,
-                    'paga' => $item['paga'],
+                    'paga' => $data['facturar_en_destino'] ? 'destino' : 'origen',
                     'es_devolucion' => (bool) ($item['es_devolucion'] ?? false),
                     'observacion' => $item['observacion'] ?? null,
                     'recepcion_corregido_por_user_id' => $request->user()->id,
@@ -113,6 +113,7 @@ class ManifiestoFacturaPreparacionUpdateController extends Controller
                         'nuevo' => $item + [
                             'remitente_cuenta_id' => $cuentas[$data['remitente_cuenta_id']]->id,
                             'destinatario_cuenta_id' => $cuentas[$data['destinatario_cuenta_id']]->id,
+                            'paga' => $data['facturar_en_destino'] ? 'destino' : 'origen',
                         ],
                     ],
                 ]);

@@ -1216,6 +1216,26 @@
 
 @if($autoPrint)
 <script>
+    window.addEventListener('afterprint', () => {
+        const closeAfterPrint = @json($closeAfterPrint);
+        const returnToCargaDirecta = @json($returnToCargaDirecta);
+        const returnToManifiesto = @json($returnToManifiestoId ? route('facturacion.manifiestos.show', $returnToManifiestoId) : null);
+
+        if (closeAfterPrint) {
+            window.close();
+            if (returnToManifiesto) {
+                window.setTimeout(() => {
+                    if (!window.closed) window.location.replace(returnToManifiesto);
+                }, 150);
+            }
+            return;
+        }
+
+        if (returnToCargaDirecta) {
+            window.location.replace(@json(route('facturacion.carga-directa.create')));
+        }
+    }, { once: true });
+
     window.addEventListener('load', () => {
         const copyCount = document.getElementById('invoice-copy-count');
         copyCount?.focus();

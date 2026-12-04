@@ -43,7 +43,7 @@ const flashError = computed(() => page.props.flash?.error);
 const permiteGuiasNoFiscales = computed(() => !!props.manifiesto?.empresa?.permite_guias_no_fiscales);
 
 const DEFAULT_TARIFA = {
-    moneda: props.manifiesto?.empresa?.moneda_base || 'ARS',
+    moneda: 'ARS',
     tarifa_bulto: 10000,
     tarifa_palet: 100000,
     tarifa_valor_declarado_pct: 0.03,
@@ -240,12 +240,13 @@ const facturaEditorRemitenteSearch = ref('');
 const facturaEditorDestinatarioSearch = ref('');
 const facturaEditorRemitenteDropdown = ref(false);
 const facturaEditorDestinatarioDropdown = ref(false);
-const facturaEditorFacturarCuentaId = ref('');
+const facturaEditorTarifaOverride = ref({});
 const facturaEditorEmpresaId = ref('');
 const facturaEditorNetoInput = ref(null);
 const facturaEditorForm = useForm({
     remitente_cuenta_id: '',
     destinatario_cuenta_id: '',
+    facturar_en_destino: true,
     items: [],
 });
 
@@ -264,15 +265,15 @@ const facturaEditorDestinatarios = computed(() => filtrarCuentasEditor(facturaEd
 const facturaEditorGroup = computed(() => gruposFacturacion.value.find((g) => String(g.entregaId) === String(facturaEditorGroupId.value)) || null);
 const facturaEditorRemitente = computed(() => (props.cuentas || []).find((c) => String(c.id) === String(facturaEditorForm.remitente_cuenta_id)) || null);
 const facturaEditorDestinatario = computed(() => (props.cuentas || []).find((c) => String(c.id) === String(facturaEditorForm.destinatario_cuenta_id)) || null);
+const facturaEditorTieneCr = computed(() => (facturaEditorForm.items || []).some((item) => item.cobrar_cr));
 const facturaEditorTarifaBase = computed(() => resolveTarifa(
     facturaEditorRemitente.value?.tercero_id,
     facturaEditorDestinatario.value?.tercero_id,
 ));
 const facturaEditorDetalle = computed(() => {
     if (!facturaEditorGroup.value) return null;
-    const detalle = facturarPorEntrega.detalles_por_entrega?.[facturaEditorGroup.value.entregaId] || null;
     const empresaId = facturaEditorEmpresaId.value || props.manifiesto?.empresa?.id;
-    return calcFactura(facturaEditorForm.items || [], facturaEditorTarifaBase.value, detalle, empresaSinIva(empresaId));
+    return calcFactura(facturaEditorForm.items || [], facturaEditorTarifaBase.value, facturaEditorTarifaOverride.value, empresaSinIva(empresaId));
 });
 
 const seleccionarCuentaEditor = (tipo, cuenta) => {
@@ -300,22 +301,32 @@ const cambiarBusquedaCuentaEditor = (tipo) => {
     }
 };
 
+const cambiarCobroCr = (item) => {
+    if (!item.cobrar_cr) item.cr_importe = 0;
+    facturaEditorNetoInput.value = null;
+};
+
 const abrirEdicionFactura = (grupo) => {
     if (!grupo?.pedidos?.length || grupo.pedidos.some(pedidoFacturado)) return;
 
     const primero = grupo.pedidos[0];
     facturaEditorGroupId.value = grupo.entregaId;
+    facturaEditorTarifaOverride.value = {
+        ...(facturarPorEntrega.detalles_por_entrega[grupo.entregaId] || {}),
+        moneda: 'ARS',
+        cr_importe_manual: null,
+    };
     facturaEditorForm.clearErrors();
     facturaEditorForm.remitente_cuenta_id = String(primero.remitente_cuenta_id || '');
     facturaEditorForm.destinatario_cuenta_id = String(primero.destinatario_cuenta_id || '');
     facturaEditorForm.items = grupo.pedidos.map((pedido) => ({
         pedido_id: pedido.id,
-        paga: pedido.paga || 'destino',
         remito_numero: pedido.remito_numero || '',
         bultos: Number(pedido.bultos || 0),
         palets: Number(pedido.palets || 0),
         valor_declarado: Number(pedido.valor_declarado || 0),
         cr_importe: Number(pedido.cr_importe || 0),
+        cobrar_cr: Number(pedido.cr_importe || 0) > 0,
         es_devolucion: !!pedido.es_devolucion,
         observacion: pedido.observacion || '',
     }));
@@ -326,7 +337,10 @@ const abrirEdicionFactura = (grupo) => {
     facturaEditorDestinatarioSearch.value = cuentaEditorLabel(destinatario);
     facturaEditorRemitenteDropdown.value = false;
     facturaEditorDestinatarioDropdown.value = false;
-    facturaEditorFacturarCuentaId.value = String(facturarPorEntrega.facturar_por_entrega[grupo.entregaId] || grupo.suggested || '');
+    const cuentaFacturarId = String(facturarPorEntrega.facturar_por_entrega[grupo.entregaId] || grupo.suggested || '');
+    facturaEditorForm.facturar_en_destino = cuentaFacturarId
+        ? cuentaFacturarId === String(primero.destinatario_cuenta_id || '')
+        : true;
     facturaEditorEmpresaId.value = String(facturarPorEntrega.empresa_por_entrega[grupo.entregaId] || props.manifiesto?.empresa?.id || '');
     facturaEditorNetoInput.value = null;
     facturaEditorOpen.value = true;
@@ -338,7 +352,7 @@ const actualizarTarifaDesdeValorNetoEditor = (value) => {
 
     const valorNeto = Number(value);
     const detalleFactura = facturaEditorDetalle.value;
-    const detalleTarifa = facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.value.entregaId];
+    const detalleTarifa = facturaEditorTarifaOverride.value;
     if (!Number.isFinite(valorNeto) || valorNeto < 0 || !detalleFactura || !detalleTarifa) return;
 
     const fleteObjetivo = Math.max(0, valorNeto - detalleFactura.seguro - detalleFactura.comisionCr);
@@ -378,10 +392,13 @@ const guardarEdicionFactura = () => {
 
     const grupoAnteriorId = grupo.entregaId;
     const idsPedidos = facturaEditorForm.items.map((item) => Number(item.pedido_id));
-    const detalleTarifaAnterior = { ...(facturarPorEntrega.detalles_por_entrega[grupoAnteriorId] || {}) };
+    const detalleTarifaAnterior = { ...facturaEditorTarifaOverride.value };
     const configuracionAnterior = configuracionInicialPorEntrega[grupoAnteriorId];
     const empresaId = facturaEditorEmpresaId.value;
-    const cuentaFacturarId = facturaEditorFacturarCuentaId.value;
+    facturaEditorForm.items = facturaEditorForm.items.map((item) => ({
+        ...item,
+        cr_importe: item.cobrar_cr ? item.cr_importe : null,
+    }));
     const destCuentaIdAnterior = destinatarioCuentaId(grupo);
     const repartoForzado = Boolean(facturarPorEntrega.reparto_forzado_por_entrega?.[destCuentaIdAnterior]);
 
@@ -397,13 +414,14 @@ const guardarEdicionFactura = () => {
             const nuevoDestCuentaId = destinatarioCuentaId(grupoActualizado);
             facturarPorEntrega.detalles_por_entrega[grupoActualizado.entregaId] = { ...detalleTarifaAnterior, editar: false };
             facturarPorEntrega.empresa_por_entrega[grupoActualizado.entregaId] = empresaId;
-            facturarPorEntrega.facturar_por_entrega[grupoActualizado.entregaId] = grupoActualizado.cuentas.some((cuenta) => String(cuenta.id) === String(cuentaFacturarId))
-                ? cuentaFacturarId
-                : String(grupoActualizado.suggested || '');
+            const pedidoGrupo = grupoActualizado.pedidos[0];
+            facturarPorEntrega.facturar_por_entrega[grupoActualizado.entregaId] = facturaEditorForm.facturar_en_destino
+                ? String(pedidoGrupo.destinatario_cuenta_id || '')
+                : String(pedidoGrupo.remitente_cuenta_id || '');
             facturarPorEntrega.reparto_forzado_por_entrega[nuevoDestCuentaId] = repartoForzado;
             configuracionInicialPorEntrega[grupoActualizado.entregaId] = configuracionAnterior || {
                 detalle: serializarDetalleModificable(detalleTarifaAnterior),
-                cuenta: String(facturarPorEntrega.facturar_por_entrega[grupoActualizado.entregaId] || ''),
+            cuenta: String(facturarPorEntrega.facturar_por_entrega[grupoActualizado.entregaId] || ''),
                 empresa: String(empresaId || ''),
                 repartoForzado,
             };
@@ -484,7 +502,7 @@ const gruposFacturacion = computed(() => {
             facturarPorEntrega.detalles_por_entrega[entregaId] = {
                 editar: false,
                 persistir_tarifa: false,
-                moneda: props.manifiesto?.empresa?.moneda_base || 'ARS',
+                moneda: 'ARS',
                 tarifa_bulto: null,
                 tarifa_palet: null,
                 tarifa_valor_declarado_pct: null,
@@ -619,7 +637,7 @@ const initFacturarMap = () => {
     const configuracionInicial = {};
     for (const g of gruposFacturacion.value) {
         const empresaId = props.manifiesto?.empresa?.id || '';
-        map[g.entregaId] = g.suggested || '';
+        map[g.entregaId] = String(g.pedidos[0]?.destinatario_cuenta_id || g.suggested || '');
         const cuentaInicial = g.cuentas.find((cuenta) => String(cuenta.id) === String(map[g.entregaId]));
         const empresaPreferidaId = cuentaInicial?.empresa_facturadora_preferida_id;
         emp[g.entregaId] = String(
@@ -635,7 +653,7 @@ const initFacturarMap = () => {
         det[g.entregaId] = {
             editar: false,
             persistir_tarifa: false,
-            moneda: props.manifiesto?.empresa?.moneda_base || 'ARS',
+            moneda: 'ARS',
             tarifa_bulto: null,
             tarifa_palet: null,
             tarifa_valor_declarado_pct: null,
@@ -702,10 +720,11 @@ const facturarSolo = (entregaId) => {
     }
     if (!confirm('¿Confirmar facturación de este grupo?')) return;
     const destId = destinatarioCuentaId(g);
+    const entregaCuentaId = Number(g.pedidos[0]?.destinatario_cuenta_id || destId);
     const singleData = {
-        facturar_por_entrega: { [entregaId]: facturarPorEntrega.facturar_por_entrega[entregaId] },
-        detalles_por_entrega: { [entregaId]: facturarPorEntrega.detalles_por_entrega[entregaId] },
-        empresa_por_entrega: { [entregaId]: facturarPorEntrega.empresa_por_entrega[entregaId] },
+        facturar_por_entrega: { [entregaCuentaId]: facturarPorEntrega.facturar_por_entrega[entregaId] },
+        detalles_por_entrega: { [entregaCuentaId]: facturarPorEntrega.detalles_por_entrega[entregaId] },
+        empresa_por_entrega: { [entregaCuentaId]: facturarPorEntrega.empresa_por_entrega[entregaId] },
         reparto_forzado_por_entrega: { [destId]: facturarPorEntrega.reparto_forzado_por_entrega?.[destId] ?? false },
     };
     const keysToNull = ['tarifa_bulto','tarifa_palet','tarifa_valor_declarado_pct','flete_minimo','seguro_pct','seguro_minimo','seguro_tope','cr_comision_pct','cr_comision_minimo','cr_comision_tope','cr_importe_manual','comision_cr_manual','iva_pct','usar_bulto','usar_palet','usar_valor','usar_servicio_minimo','servicio_retiro'];
@@ -728,7 +747,12 @@ const facturarSolo = (entregaId) => {
                 ids = newComps.map(c => c.id);
             }
             ids.forEach(id => {
-                window.open(route('operacion.comprobantes.print', id), '_blank');
+                window.open(route('operacion.comprobantes.print', {
+                    comprobante: id,
+                    autoprint: 1,
+                    cerrar_tras_imprimir: 1,
+                    volver_a_manifiesto: props.manifiesto.id,
+                }), '_blank');
             });
         },
     });
@@ -866,13 +890,6 @@ const cuentaSeleccionadaLabel = (g) => {
     return selectedId ? g.cuentas.find((cuenta) => String(cuenta.id) === String(selectedId)) || null : null;
 };
 
-const actualizarEmpresaPreferida = (g) => {
-    const empresaPreferidaId = cuentaSeleccionadaLabel(g)?.empresa_facturadora_preferida_id;
-    if ((props.empresas || []).some((empresa) => String(empresa.id) === String(empresaPreferidaId))) {
-        facturarPorEntrega.empresa_por_entrega[g.entregaId] = String(empresaPreferidaId);
-    }
-};
-
 const pedidosConErrorDeGrupo = (g) => (g?.pedidos || []).filter((p) => p.recepcion_estado === 'con_error');
 const tieneErroresGrupo = (g) => pedidosConErrorDeGrupo(g).length > 0;
 
@@ -984,7 +1001,7 @@ const enviarPedido = () => {
                     <p v-if="!permiteGuiasNoFiscales" class="mt-1 text-xs text-gray-500">Esta empresa no tiene habilitada la emision de guias no fiscales.</p>
 
                     <div v-if="faltanSelecciones && gruposFacturacion.length" class="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-                        Falta seleccionar "Facturar a" en uno o mas grupos.
+                        Falta la cuenta de origen o destino en uno o más grupos.
                     </div>
                     <div v-if="pedidosSinControl.length" class="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
                         Hay pedidos sin controlar. Se pueden facturar igual, pero no estaran disponibles para la hoja de ruta de reparto hasta que se controlen como correctos.
@@ -1041,27 +1058,18 @@ const enviarPedido = () => {
                                     <span v-if="destinatarioCuitGrupo(g)" class="text-[10px] text-gray-500">CUIT {{ destinatarioCuitGrupo(g) }}</span>
                                     <span v-if="grupoModificado(g)" class="inline-flex items-center gap-1 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-900"><span aria-hidden="true">✓</span> Modificada</span>
                                     <span class="text-gray-400">·</span>
-                                    <span>{{ g.pedidos.length }} ped · {{ detalleGrupo(g).moneda }} {{ formatMoney(detalleGrupo(g).total) }}</span>
+                                    <span>{{ g.pedidos.length }} pedidos</span>
                                     <label v-if="g.relKey && (g.pedidos.length > 1 || splitRelaciones[g.relKey])" class="inline-flex items-center gap-1 text-[10px] text-gray-500 cursor-pointer select-none">
                                         <input type="checkbox" v-model="splitRelaciones[g.relKey]" class="rounded border-gray-300" />
                                         {{ splitRelaciones[g.relKey] ? 'Unificar' : 'Separar' }}
                                     </label>
                                 </div>
                                 <div class="flex flex-col gap-1">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <div class="text-[10px] font-semibold text-indigo-700 uppercase tracking-wider">A quién facturar</div>
-                                    </div>
                                     <div class="flex items-center gap-2">
-                                        <select
-                                            v-model="facturarPorEntrega.facturar_por_entrega[g.entregaId]"
-                                            class="border-gray-300 rounded text-xs py-1 px-1 w-44 focus:border-indigo-500 focus:ring-indigo-500"
-                                            @change="actualizarEmpresaPreferida(g)"
-                                        >
-                                            <option value="">(facturar a)</option>
-                                            <option v-for="c in g.cuentas" :key="c.id" :value="String(c.id)">
-                                                {{ c.label }}{{ c.cuit ? ' CUIT ' + c.cuit : '' }}
-                                            </option>
-                                        </select>
+                                        <div class="min-w-0 text-right">
+                                            <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-700">Facturar en {{ String(facturarPorEntrega.facturar_por_entrega[g.entregaId] || '') === String(g.pedidos[0]?.destinatario_cuenta_id || '') ? 'destino' : 'origen' }}</div>
+                                            <div class="max-w-52 truncate text-[10px] text-gray-600">{{ cuentaSeleccionadaLabel(g)?.label || '-' }}</div>
+                                        </div>
                                         <select
                                             v-model="facturarPorEntrega.empresa_por_entrega[g.entregaId]"
                                             class="border-gray-300 rounded text-xs py-1 px-1 w-36 focus:border-indigo-500 focus:ring-indigo-500"
@@ -1116,10 +1124,15 @@ const enviarPedido = () => {
                                 </table>
                             </div>
 
-                            <div class="flex items-center justify-between gap-2 px-4 py-2 border-t border-gray-100">
-                                <div class="text-xs text-gray-600">
-                                    Bultos: {{ detalleGrupo(g).bultos }} · Palets: {{ detalleGrupo(g).palets }} · Valor: {{ detalleGrupo(g).moneda }} {{ formatMoney(detalleGrupo(g).valorDeclarado) }} · CR: {{ detalleGrupo(g).moneda }} {{ formatMoney(detalleGrupo(g).crImporte) }}
-                                    · Flete: {{ detalleGrupo(g).moneda }} {{ formatMoney(detalleGrupo(g).flete) }} · IVA: {{ detalleGrupo(g).moneda }} {{ formatMoney(detalleGrupo(g).iva) }}
+                            <div class="flex flex-col gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    <div class="text-xs text-gray-600">
+                                        Flete {{ formatMoney(detalleGrupo(g).flete) }} · Seguro {{ formatMoney(detalleGrupo(g).seguro) }} · IVA {{ formatMoney(detalleGrupo(g).iva) }}
+                                    </div>
+                                    <div class="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5">
+                                        <div class="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Total a cobrar</div>
+                                        <div class="text-xl font-extrabold leading-6 tabular-nums text-indigo-950">ARS {{ formatMoney(detalleGrupo(g).total) }}</div>
+                                    </div>
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <button
@@ -1275,9 +1288,7 @@ const enviarPedido = () => {
             <template #title>Editar factura del manifiesto</template>
             <template #content>
                 <form v-if="facturaEditorGroup" class="max-h-[70vh] space-y-4 overflow-y-auto pr-1" @submit.prevent="guardarEdicionFactura">
-                    <p class="text-xs text-gray-600">
-                        {{ facturaEditorForm.items.length }} pedidos · {{ facturaEditorDetalle?.moneda }} {{ formatMoney(facturaEditorDetalle?.total) }}
-                    </p>
+                    <p class="text-xs text-gray-600">{{ facturaEditorForm.items.length }} pedidos cargados desde el manifiesto.</p>
 
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div class="relative">
@@ -1329,44 +1340,39 @@ const enviarPedido = () => {
                     </div>
                     <p class="text-[10px] text-gray-500">F3 enfoca la búsqueda de remitente; F4 enfoca la búsqueda de destinatario.</p>
 
-                    <div>
-                        <InputLabel value="Facturar a" />
-                        <select v-model="facturaEditorFacturarCuentaId" class="mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm">
-                            <option value="">Seleccionar cliente a facturar...</option>
-                            <option v-if="facturaEditorRemitente" :value="String(facturaEditorRemitente.id)">{{ cuentaEditorLabel(facturaEditorRemitente) }} (Remitente)</option>
-                            <option v-if="facturaEditorDestinatario" :value="String(facturaEditorDestinatario.id)">{{ cuentaEditorLabel(facturaEditorDestinatario) }} (Destinatario)</option>
-                        </select>
-                    </div>
+                    <label class="flex items-center gap-2 rounded border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+                        <Checkbox v-model:checked="facturaEditorForm.facturar_en_destino" />
+                        <span class="font-medium">Facturar en destino</span>
+                    </label>
 
                     <div class="overflow-x-auto rounded border border-gray-200">
                         <table class="min-w-[760px] divide-y divide-gray-200 text-xs">
                             <thead class="bg-gray-50">
                                 <tr>
-                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Remito</th>
                                     <th class="px-2 py-2 text-right font-medium text-gray-500">Bultos</th>
                                     <th class="px-2 py-2 text-right font-medium text-gray-500">Palets</th>
                                     <th class="px-2 py-2 text-right font-medium text-gray-500">Valor declarado</th>
                                     <th class="px-2 py-2 text-right font-medium text-gray-500">CR</th>
-                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Paga</th>
-                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Observación</th>
+                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Remito</th>
+                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Descripción / observación</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100 bg-white">
                                 <tr v-for="item in facturaEditorForm.items" :key="item.pedido_id">
-                                    <td class="px-2 py-1.5"><TextInput v-model="item.remito_numero" type="text" class="block w-28 text-xs" placeholder="Remito" /></td>
                                     <td class="px-2 py-1.5"><TextInput v-model="item.bultos" type="number" min="0" class="block w-16 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
                                     <td class="px-2 py-1.5"><TextInput v-model="item.palets" type="number" min="0" class="block w-16 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
                                     <td class="px-2 py-1.5"><TextInput v-model="item.valor_declarado" type="number" min="0" step="0.01" class="block w-28 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
-                                    <td class="px-2 py-1.5"><TextInput v-model="item.cr_importe" type="number" min="0" step="0.01" class="block w-24 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
                                     <td class="px-2 py-1.5">
-                                        <select v-model="item.paga" class="block w-24 rounded-md border-gray-300 text-xs shadow-sm">
-                                            <option value="origen">Origen</option>
-                                            <option value="destino">Destino</option>
-                                        </select>
+                                        <div class="flex items-center gap-1.5">
+                                            <Checkbox v-model:checked="item.cobrar_cr" @change="cambiarCobroCr(item)" />
+                                            <TextInput v-if="item.cobrar_cr" v-model="item.cr_importe" type="number" min="0" step="0.01" class="block w-24 text-right text-xs" @input="facturaEditorNetoInput = null" />
+                                            <span v-else class="text-[10px] text-gray-400">—</span>
+                                        </div>
                                     </td>
+                                    <td class="px-2 py-1.5"><TextInput v-model="item.remito_numero" type="text" autocomplete="off" class="block w-28 text-xs" placeholder="Remito" /></td>
                                     <td class="px-2 py-1.5">
                                         <div class="flex items-center gap-1">
-                                            <TextInput v-model="item.observacion" type="text" class="block w-32 text-xs" placeholder="Observación" />
+                                            <TextInput v-model="item.observacion" type="text" autocomplete="off" class="block w-40 text-xs" placeholder="Descripción / observación" />
                                             <Checkbox v-model:checked="item.es_devolucion" />
                                             <span class="whitespace-nowrap text-[10px] text-gray-500">Devolución</span>
                                         </div>
@@ -1378,28 +1384,28 @@ const enviarPedido = () => {
                     <InputError :message="facturaEditorForm.errors.items" />
 
                     <div v-if="facturaEditorDetalle" class="rounded border border-gray-200 bg-gray-50 p-3">
-                        <div class="mb-2 text-xs font-semibold text-gray-800">Importe y tarifas · {{ facturaEditorDetalle.moneda }}</div>
+                        <div class="mb-2 text-xs font-semibold text-gray-800">Importe y tarifas</div>
                         <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                             <div>
                                 <div class="flex items-center gap-1">
-                                    <input type="checkbox" v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_bulto" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
+                                    <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_bulto" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Tarifa bulto" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].tarifa_bulto" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_bulto === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_bulto" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_bulto === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
-                                    <input type="checkbox" v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_palet" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
+                                    <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_palet" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Tarifa palet" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].tarifa_palet" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_palet === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_palet" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_palet === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
-                                    <input type="checkbox" v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_valor" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
+                                    <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_valor" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="% valor declarado" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].tarifa_valor_declarado_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" :disabled="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_valor === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_valor_declarado_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" :disabled="facturaEditorTarifaOverride.usar_valor === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <InputLabel value="Valor neto total" />
@@ -1415,71 +1421,66 @@ const enviarPedido = () => {
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
-                                    <input type="checkbox" v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_servicio_minimo" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
+                                    <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_servicio_minimo" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Servicio mínimo" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].flete_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_servicio_minimo === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.flete_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_servicio_minimo === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
-                                    <input type="checkbox" v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_seguro" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
+                                    <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_seguro" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Aplicar seguro" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].seguro_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" :disabled="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].usar_seguro === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.seguro_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" :disabled="facturaEditorTarifaOverride.usar_seguro === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <InputLabel value="Seguro mínimo" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].seguro_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.seguro_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <InputLabel value="Seguro máximo" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].seguro_tope" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.seguro_tope" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
                             </div>
-                            <div>
-                                <InputLabel value="Comisión CR %" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].cr_comision_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
-                            </div>
-                            <div>
-                                <InputLabel value="Comisión CR mínima" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].cr_comision_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
-                            </div>
-                            <div>
-                                <InputLabel value="Comisión CR máxima" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].cr_comision_tope" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
-                            </div>
-                            <div>
-                                <InputLabel value="CR total manual" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].cr_importe_manual" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
-                            </div>
-                            <div>
-                                <InputLabel value="Comisión CR manual" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].comision_cr_manual" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
-                            </div>
+                            <template v-if="facturaEditorTieneCr">
+                                <div>
+                                    <InputLabel value="Comisión CR %" />
+                                <TextInput v-model="facturaEditorTarifaOverride.cr_comision_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                </div>
+                                <div>
+                                    <InputLabel value="Comisión CR mínima" />
+                                <TextInput v-model="facturaEditorTarifaOverride.cr_comision_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                </div>
+                                <div>
+                                    <InputLabel value="Comisión CR máxima" />
+                                <TextInput v-model="facturaEditorTarifaOverride.cr_comision_tope" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                </div>
+                                <div>
+                                    <InputLabel value="Comisión CR manual" />
+                                <TextInput v-model="facturaEditorTarifaOverride.comision_cr_manual" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                </div>
+                            </template>
                             <div>
                                 <InputLabel value="Servicio de retiro" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].servicio_retiro" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.servicio_retiro" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div v-if="!empresaSinIva(facturaEditorEmpresaId)">
                                 <InputLabel value="IVA %" />
-                                <TextInput v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].iva_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" />
-                            </div>
-                            <div>
-                                <InputLabel value="Moneda" />
-                                <select v-model="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].moneda" class="mt-1 block w-full rounded-md border-gray-300 text-xs shadow-sm">
-                                    <option v-for="moneda in ['ARS', 'USD', 'EUR', 'BRL']" :key="moneda" :value="moneda">{{ moneda }}</option>
-                                </select>
+                                <TextInput v-model="facturaEditorTarifaOverride.iva_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" />
                             </div>
                             <label class="mt-5 flex items-center gap-2 text-xs text-gray-700">
-                                <Checkbox v-model:checked="facturarPorEntrega.detalles_por_entrega[facturaEditorGroup.entregaId].persistir_tarifa" :disabled="!facturaEditorGroup.isSingleRelacion" />
+                                <Checkbox v-model:checked="facturaEditorTarifaOverride.persistir_tarifa" :disabled="!facturaEditorGroup.isSingleRelacion" />
                                 Actualizar tarifa
                             </label>
                         </div>
                         <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
                             <span>Flete: {{ formatMoney(facturaEditorDetalle.flete) }}</span>
                             <span>Seguro: {{ formatMoney(facturaEditorDetalle.seguro) }}</span>
-                            <span>Comisión CR: {{ formatMoney(facturaEditorDetalle.comisionCr) }}</span>
+                            <span v-if="facturaEditorTieneCr">CR: {{ formatMoney(facturaEditorDetalle.crImporte) }} · Comisión: {{ formatMoney(facturaEditorDetalle.comisionCr) }}</span>
                             <span>IVA: {{ formatMoney(facturaEditorDetalle.iva) }}</span>
-                            <strong class="text-gray-900">Total: {{ formatMoney(facturaEditorDetalle.total) }}</strong>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between rounded-lg border-2 border-indigo-300 bg-indigo-50 px-4 py-3">
+                            <span class="text-sm font-bold uppercase tracking-wide text-indigo-800">Total a cobrar</span>
+                            <span class="text-2xl font-extrabold tabular-nums text-indigo-950">ARS {{ formatMoney(facturaEditorDetalle.total) }}</span>
                         </div>
                     </div>
                     <p v-if="!facturaEditorGroup?.isSingleRelacion" class="text-[10px] text-gray-500">La tarifa no se puede persistir porque el grupo mezcla relaciones de remitente y destinatario.</p>

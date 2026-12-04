@@ -389,6 +389,7 @@ class CargaDirectaStoreController extends Controller
             return Inertia::location(route('operacion.comprobantes.print', [
                 'comprobante' => $comprobante->id,
                 'autoprint' => 1,
+                'volver_a_carga_directa' => 1,
             ]));
         }
 

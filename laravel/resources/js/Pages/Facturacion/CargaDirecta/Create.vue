@@ -591,6 +591,8 @@ const resetForNext = () => {
 };
 
 const submit = () => {
+    if (form.processing || empresaCambiando.value) return;
+
     form.items = items.value.map(it => ({
         descripcion: it.descripcion,
         cantidad: Number(it.cantidad) || 1,
@@ -612,6 +614,8 @@ const submit = () => {
 };
 
 const verificarCuitYEnviar = async () => {
+    if (form.processing || cuitCheckModal.value.loading || cuitCheckModal.value.updating || empresaCambiando.value) return;
+
     const cuentas = cuentasAValidar.value;
     const faltanCuentas = !form.origen_cuenta_id || !form.destino_cuenta_id;
     const cuentaObligatoria = cuentaFacturada.value;
@@ -763,7 +767,7 @@ const confirmarActualizacionArca = () => {
             <div v-if="avisoCambioEmpresa" class="mb-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-900">{{ avisoCambioEmpresa }}</div>
             <div v-if="edicionError" class="mb-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800">{{ edicionError }}</div>
             <div class="bg-white shadow sm:rounded-lg p-2">
-                <form ref="invoiceFormElement" @submit.prevent="verificarCuitYEnviar" class="space-y-2 text-sm">
+                <form ref="invoiceFormElement" autocomplete="off" @submit.prevent="verificarCuitYEnviar" class="space-y-2 text-sm">
                     <div class="rounded-md bg-slate-50 p-2">
                     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div class="rounded border border-gray-200 p-1.5">
@@ -806,8 +810,8 @@ const confirmarActualizacionArca = () => {
                                     <a ref="nuevoOrigenLink" :href="route('admin.terceros.index', { tipo: 'cliente' })" target="_blank" class="text-[11px] text-indigo-600 hover:underline">+ Nuevo <kbd class="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 text-[9px]">F3</kbd></a>
                                 </div>
                             </div>
-                            <TextInput id="origen-search" ref="origenSearchInput" v-model="searchOrigen" type="text" class="mt-1 block w-full !py-1 !text-sm" placeholder="Buscar por nombre o CUIT..." role="combobox" aria-autocomplete="list" :aria-expanded="showOrigenDropdown && filteredOrigen.length > 0" aria-controls="origen-cuenta-options" :aria-activedescendant="activeOrigenIndex >= 0 ? `origen-cuenta-option-${filteredOrigen[activeOrigenIndex]?.id}` : undefined" @focus="showOrigenDropdown = true" @blur="setTimeout(() => showOrigenDropdown = false, 200)" @keydown.down.prevent="moverOpcionCuenta('origen', 1)" @keydown.up.prevent="moverOpcionCuenta('origen', -1)" @keydown.enter.prevent="seleccionarOpcionCuenta('origen')" @keydown.esc.prevent="cerrarDropdownCuenta('origen')" />
-                            <input type="hidden" v-model="form.origen_cuenta_id" />
+                            <TextInput id="origen-search" ref="origenSearchInput" v-model="searchOrigen" type="text" autocomplete="off" class="mt-1 block w-full !py-1 !text-sm" placeholder="Buscar por nombre o CUIT..." role="combobox" aria-autocomplete="list" :aria-expanded="showOrigenDropdown && filteredOrigen.length > 0" aria-controls="origen-cuenta-options" :aria-activedescendant="activeOrigenIndex >= 0 ? `origen-cuenta-option-${filteredOrigen[activeOrigenIndex]?.id}` : undefined" @focus="showOrigenDropdown = true" @blur="setTimeout(() => showOrigenDropdown = false, 200)" @keydown.down.prevent="moverOpcionCuenta('origen', 1)" @keydown.up.prevent="moverOpcionCuenta('origen', -1)" @keydown.enter.prevent="seleccionarOpcionCuenta('origen')" @keydown.esc.prevent="cerrarDropdownCuenta('origen')" />
+                            <input type="hidden" autocomplete="off" v-model="form.origen_cuenta_id" />
                             <InputError :message="form.errors.origen_cuenta_id" />
                             <ul v-if="showOrigenDropdown && filteredOrigen.length" id="origen-cuenta-options" role="listbox" class="absolute z-10 mt-1 w-full max-h-60 overflow-y-auto rounded-md border border-gray-300 bg-white text-sm shadow-lg">
                                 <li v-for="(c, index) in filteredOrigen" :id="`origen-cuenta-option-${c.id}`" :key="c.id" role="option" :aria-selected="activeOrigenIndex === index" :class="['cursor-pointer border-b border-gray-100 px-3 py-2 last:border-b-0 hover:bg-indigo-50', { 'bg-indigo-50': activeOrigenIndex === index }]" @mouseenter="activeOrigenIndex = index" @mousedown.prevent="selectOrigen(c)">
@@ -826,8 +830,8 @@ const confirmarActualizacionArca = () => {
                                     <a ref="nuevoDestinoLink" :href="route('admin.terceros.index', { tipo: 'cliente' })" target="_blank" class="text-[11px] text-indigo-600 hover:underline">+ Nuevo <kbd class="rounded border border-indigo-200 bg-indigo-50 px-1 py-0.5 text-[9px]">F4</kbd></a>
                                 </div>
                             </div>
-                            <TextInput v-model="searchDestino" type="text" class="mt-1 block w-full !py-1 !text-sm" placeholder="Buscar por nombre o CUIT..." role="combobox" aria-autocomplete="list" :aria-expanded="showDestinoDropdown && filteredDestino.length > 0" aria-controls="destino-cuenta-options" :aria-activedescendant="activeDestinoIndex >= 0 ? `destino-cuenta-option-${filteredDestino[activeDestinoIndex]?.id}` : undefined" @focus="showDestinoDropdown = true" @blur="setTimeout(() => showDestinoDropdown = false, 200)" @keydown.down.prevent="moverOpcionCuenta('destino', 1)" @keydown.up.prevent="moverOpcionCuenta('destino', -1)" @keydown.enter.prevent="seleccionarOpcionCuenta('destino')" @keydown.esc.prevent="cerrarDropdownCuenta('destino')" />
-                            <input type="hidden" v-model="form.destino_cuenta_id" />
+                            <TextInput v-model="searchDestino" type="text" autocomplete="off" class="mt-1 block w-full !py-1 !text-sm" placeholder="Buscar por nombre o CUIT..." role="combobox" aria-autocomplete="list" :aria-expanded="showDestinoDropdown && filteredDestino.length > 0" aria-controls="destino-cuenta-options" :aria-activedescendant="activeDestinoIndex >= 0 ? `destino-cuenta-option-${filteredDestino[activeDestinoIndex]?.id}` : undefined" @focus="showDestinoDropdown = true" @blur="setTimeout(() => showDestinoDropdown = false, 200)" @keydown.down.prevent="moverOpcionCuenta('destino', 1)" @keydown.up.prevent="moverOpcionCuenta('destino', -1)" @keydown.enter.prevent="seleccionarOpcionCuenta('destino')" @keydown.esc.prevent="cerrarDropdownCuenta('destino')" />
+                            <input type="hidden" autocomplete="off" v-model="form.destino_cuenta_id" />
                             <InputError :message="form.errors.destino_cuenta_id" />
                             <ul v-if="showDestinoDropdown && filteredDestino.length" id="destino-cuenta-options" role="listbox" class="absolute z-10 mt-1 w-full max-h-60 overflow-y-auto rounded-md border border-gray-300 bg-white text-sm shadow-lg">
                                 <li v-for="(c, index) in filteredDestino" :id="`destino-cuenta-option-${c.id}`" :key="c.id" role="option" :aria-selected="activeDestinoIndex === index" :class="['cursor-pointer border-b border-gray-100 px-3 py-2 last:border-b-0 hover:bg-indigo-50', { 'bg-indigo-50': activeDestinoIndex === index }]" @mouseenter="activeDestinoIndex = index" @mousedown.prevent="selectDestino(c)">
@@ -899,7 +903,7 @@ const confirmarActualizacionArca = () => {
                                 </div>
                                 <div>
                                     <InputLabel :for="'desc-' + it.key" value="Descripción (opcional)" class="text-xs" />
-                                    <TextInput :id="'desc-' + it.key" v-model="it.descripcion" data-item-description type="text" class="mt-0.5 block w-full !py-1 !text-sm" placeholder="Ej.: flete mercadería" />
+                                    <TextInput :id="'desc-' + it.key" v-model="it.descripcion" data-item-description type="text" autocomplete="off" class="mt-0.5 block w-full !py-1 !text-sm" placeholder="Ej.: flete mercadería" />
                                 </div>
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
@@ -924,7 +928,7 @@ const confirmarActualizacionArca = () => {
                                     </div>
                                     <div>
                                         <InputLabel :for="'remito-' + it.key" value="Remito" class="text-xs" />
-                                        <TextInput :id="'remito-' + it.key" v-model="it.remito" type="text" class="mt-0.5 block w-full !py-1 !text-sm" />
+                                        <TextInput :id="'remito-' + it.key" v-model="it.remito" type="text" autocomplete="off" class="mt-0.5 block w-full !py-1 !text-sm" />
                                     </div>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2">
@@ -967,7 +971,7 @@ const confirmarActualizacionArca = () => {
                                                 </select>
                                             </td>
                                             <td class="px-1 py-1">
-                                                <input v-model="it.descripcion" data-item-description type="text" class="block w-full min-w-0 border-gray-300 rounded py-0.5 px-1 text-xs" placeholder="Opcional" />
+                                                <input v-model="it.descripcion" data-item-description type="text" autocomplete="off" class="block w-full min-w-0 border-gray-300 rounded py-0.5 px-1 text-xs" placeholder="Opcional" />
                                             </td>
                                             <td class="px-1 py-1">
                                                 <input v-model.number="it.valor_declarado" @input="recalcularImporte(it)" type="number" min="0" step="0.01" class="block w-full min-w-0 border-gray-300 rounded py-0.5 px-1 text-right text-xs" />
@@ -985,7 +989,7 @@ const confirmarActualizacionArca = () => {
                                                 </label>
                                             </td>
                                             <td class="px-1 py-1">
-                                                <input v-model="it.remito" type="text" class="block w-full min-w-0 border-gray-300 rounded py-0.5 px-1 text-xs" />
+                                                <input v-model="it.remito" type="text" autocomplete="off" class="block w-full min-w-0 border-gray-300 rounded py-0.5 px-1 text-xs" />
                                             </td>
                                             <td class="px-1 py-1 text-center">
                                                 <button v-if="items.length > 1" type="button" class="text-xs text-red-600 hover:text-red-800" @click="eliminarItem(it.key)">×</button>
@@ -1022,6 +1026,7 @@ const confirmarActualizacionArca = () => {
                         <textarea
                             id="observacion"
                             v-model="form.observacion"
+                            autocomplete="off"
                             class="mt-1 block w-full border-gray-300 rounded-md py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                             rows="1"
                             placeholder="Observaciones generales de la factura (opcional)"

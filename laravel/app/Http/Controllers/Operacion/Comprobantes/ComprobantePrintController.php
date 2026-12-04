@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operacion\Comprobantes;
 
 use App\Http\Controllers\Controller;
 use App\Models\Comprobante;
+use App\Models\TerceroCuenta;
 use App\Services\Arca\ArcaQrService;
 use Illuminate\Http\Request;
 
@@ -15,7 +16,7 @@ class ComprobantePrintController extends Controller
             $currentEmpresaId = (int) ($request->user()?->current_empresa_id ?: 0);
             $allowedEmpresaIds = [$currentEmpresaId];
             if ($currentEmpresaId > 0) {
-                $shared = \App\Models\TerceroCuenta::whereIn('tercero_id', function ($q) use ($currentEmpresaId) {
+                $shared = TerceroCuenta::whereIn('tercero_id', function ($q) use ($currentEmpresaId) {
                     $q->select('tercero_id')->from('tercero_cuentas')->where('empresa_id', $currentEmpresaId);
                 })->where('empresa_id', '!=', $currentEmpresaId)->distinct()->pluck('empresa_id')->toArray();
                 $allowedEmpresaIds = array_merge($allowedEmpresaIds, $shared);
@@ -45,6 +46,9 @@ class ComprobantePrintController extends Controller
             'flashSuccess' => $request->session()->get('flash.success'),
             'flashError' => $request->session()->get('flash.error'),
             'flashWarning' => $request->session()->get('flash.warning'),
+            'returnToCargaDirecta' => $request->boolean('volver_a_carga_directa'),
+            'closeAfterPrint' => $request->boolean('cerrar_tras_imprimir'),
+            'returnToManifiestoId' => max(0, $request->integer('volver_a_manifiesto')),
         ]);
     }
 }
