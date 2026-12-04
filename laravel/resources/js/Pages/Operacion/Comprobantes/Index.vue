@@ -221,19 +221,21 @@ const tipoLabel = (c) => {
         if (arc) return arc;
     }
     const map = {
-        guia_envio: 'Guia no fiscal',
+        guia_envio: 'Guía no fiscal',
         factura_interna: 'Factura',
-        nota_credito_interna: 'Nota de credito',
-        nota_debito_manual: 'Nota de debito',
-        nota_credito_manual: 'Nota de credito manual',
+        factura_manual: 'Factura manual',
+        nota_credito_interna: 'Nota de crédito',
+        nota_debito_interna: 'Nota de débito',
+        nota_debito_manual: 'Nota de débito manual',
+        nota_credito_manual: 'Nota de crédito manual',
         factura_a: 'Factura A',
         factura_b: 'Factura B',
         factura_c: 'Factura C',
         factura_e: 'Factura E',
         factura_m: 'Factura M',
-        factura_credito_a: 'Factura Crédito A',
-        factura_credito_b: 'Factura Crédito B',
-        factura_credito_c: 'Factura Crédito C',
+        factura_credito_a: 'Factura de crédito A',
+        factura_credito_b: 'Factura de crédito B',
+        factura_credito_c: 'Factura de crédito C',
         nota_debito_a: 'Nota de Débito A',
         nota_debito_b: 'Nota de Débito B',
         nota_debito_c: 'Nota de Débito C',
@@ -322,9 +324,40 @@ const translateLabel = (label) => {
                         <div class="text-sm font-medium text-gray-900">Tipo</div>
                         <select v-model="form.tipo" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm text-sm" @change="applyFilters">
                             <option value="todos">Todos</option>
-                            <option value="factura_interna">Facturas</option>
-                            <option value="guia_envio">Guias</option>
-                            <option value="nota_credito_interna">Notas de credito</option>
+                            <optgroup label="Facturas">
+                                <option value="factura_interna">Todas las facturas</option>
+                                <option value="factura_manual">Factura manual</option>
+                                <option value="factura_a">Factura A</option>
+                                <option value="factura_b">Factura B</option>
+                                <option value="factura_c">Factura C</option>
+                                <option value="factura_e">Factura E</option>
+                                <option value="factura_m">Factura M</option>
+                            </optgroup>
+                            <optgroup label="Facturas de crédito">
+                                <option value="factura_credito">Todas las facturas de crédito</option>
+                                <option value="factura_credito_a">Factura de crédito A</option>
+                                <option value="factura_credito_b">Factura de crédito B</option>
+                                <option value="factura_credito_c">Factura de crédito C</option>
+                            </optgroup>
+                            <optgroup label="Notas de crédito">
+                                <option value="nota_credito_interna">Todas las notas de crédito</option>
+                                <option value="nota_credito_manual">Nota de crédito manual</option>
+                                <option value="nota_credito_a">Nota de crédito A</option>
+                                <option value="nota_credito_b">Nota de crédito B</option>
+                                <option value="nota_credito_c">Nota de crédito C</option>
+                                <option value="nota_credito_e">Nota de crédito E</option>
+                                <option value="nota_credito_m">Nota de crédito M</option>
+                            </optgroup>
+                            <optgroup label="Notas de débito">
+                                <option value="nota_debito_interna">Todas las notas de débito</option>
+                                <option value="nota_debito_manual">Nota de débito manual</option>
+                                <option value="nota_debito_a">Nota de débito A</option>
+                                <option value="nota_debito_b">Nota de débito B</option>
+                                <option value="nota_debito_c">Nota de débito C</option>
+                                <option value="nota_debito_e">Nota de débito E</option>
+                                <option value="nota_debito_m">Nota de débito M</option>
+                            </optgroup>
+                            <option value="guia_envio">Guías</option>
                         </select>
                     </div>
                     <div>

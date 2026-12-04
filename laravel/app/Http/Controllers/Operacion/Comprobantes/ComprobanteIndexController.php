@@ -15,6 +15,44 @@ use Inertia\Inertia;
 
 class ComprobanteIndexController extends Controller
 {
+    private const TIPOS_POR_FILTRO = [
+        'factura_interna' => [
+            'factura_interna', 'factura_manual', 'factura_a', 'factura_b', 'factura_c', 'factura_e', 'factura_m',
+            'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
+        ],
+        'factura_manual' => ['factura_manual'],
+        'factura_a' => ['factura_a'],
+        'factura_b' => ['factura_b'],
+        'factura_c' => ['factura_c'],
+        'factura_e' => ['factura_e'],
+        'factura_m' => ['factura_m'],
+        'factura_credito' => ['factura_credito_a', 'factura_credito_b', 'factura_credito_c'],
+        'factura_credito_a' => ['factura_credito_a'],
+        'factura_credito_b' => ['factura_credito_b'],
+        'factura_credito_c' => ['factura_credito_c'],
+        'nota_credito_interna' => [
+            'nota_credito_interna', 'nota_credito_manual', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c',
+            'nota_credito_e', 'nota_credito_m',
+        ],
+        'nota_credito_manual' => ['nota_credito_manual'],
+        'nota_credito_a' => ['nota_credito_a'],
+        'nota_credito_b' => ['nota_credito_b'],
+        'nota_credito_c' => ['nota_credito_c'],
+        'nota_credito_e' => ['nota_credito_e'],
+        'nota_credito_m' => ['nota_credito_m'],
+        'nota_debito_interna' => [
+            'nota_debito_interna', 'nota_debito_manual', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c',
+            'nota_debito_e', 'nota_debito_m',
+        ],
+        'nota_debito_manual' => ['nota_debito_manual'],
+        'nota_debito_a' => ['nota_debito_a'],
+        'nota_debito_b' => ['nota_debito_b'],
+        'nota_debito_c' => ['nota_debito_c'],
+        'nota_debito_e' => ['nota_debito_e'],
+        'nota_debito_m' => ['nota_debito_m'],
+        'guia_envio' => ['guia_envio'],
+    ];
+
     public function __invoke(Request $request, ArcaTipoComprobanteResolver $arcaTipos)
     {
         $empresaId = (int) ($request->user()->current_empresa_id ?: 0);
@@ -70,18 +108,8 @@ class ComprobanteIndexController extends Controller
             ->orderByDesc('arca_numero')
             ->orderByDesc('id');
 
-        if ($tipo === 'factura_interna') {
-            $query->whereIn('tipo', [
-                'factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_e', 'factura_m',
-                'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
-            ]);
-        } elseif ($tipo === 'nota_credito_interna') {
-            $query->whereIn('tipo', [
-                'nota_credito_interna', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c',
-                'nota_credito_e', 'nota_credito_m', 'nota_credito_manual',
-            ]);
-        } elseif ($tipo === 'guia_envio') {
-            $query->where('tipo', 'guia_envio');
+        if (isset(self::TIPOS_POR_FILTRO[$tipo])) {
+            $query->whereIn('tipo', self::TIPOS_POR_FILTRO[$tipo]);
         }
 
         if (in_array($estado, ['emitida', 'anulada'], true)) {
