@@ -275,6 +275,16 @@ const facturaEditorDetalle = computed(() => {
     const empresaId = facturaEditorEmpresaId.value || props.manifiesto?.empresa?.id;
     return calcFactura(facturaEditorForm.items || [], facturaEditorTarifaBase.value, facturaEditorTarifaOverride.value, empresaSinIva(empresaId));
 });
+const facturaEditorIvaPorcentaje = computed(() => {
+    const iva = facturaEditorTarifaOverride.value.iva_pct;
+    const porcentaje = iva === null || iva === undefined || iva === ''
+        ? Number(facturaEditorTarifaBase.value?.iva_pct || 0)
+        : Number(iva);
+    return (porcentaje * 100).toFixed(2);
+});
+const actualizarIvaPorcentajeEditor = (value) => {
+    facturaEditorTarifaOverride.value.iva_pct = value === '' ? null : Number(value) / 100;
+};
 
 const seleccionarCuentaEditor = (tipo, cuenta) => {
     if (tipo === 'remitente') {
@@ -1432,14 +1442,6 @@ const enviarPedido = () => {
                                 </div>
                                 <TextInput v-model="facturaEditorTarifaOverride.seguro_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full !py-1 text-[11px]" :disabled="facturaEditorTarifaOverride.usar_seguro === false" @input="facturaEditorNetoInput = null" />
                             </div>
-                            <div>
-                                <InputLabel value="Seguro mínimo" />
-                                <TextInput v-model="facturaEditorTarifaOverride.seguro_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
-                            </div>
-                            <div>
-                                <InputLabel value="Seguro máximo" />
-                                <TextInput v-model="facturaEditorTarifaOverride.seguro_tope" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
-                            </div>
                             <template v-if="facturaEditorTieneCr">
                                 <div>
                                     <InputLabel value="Comisión CR %" />
@@ -1464,7 +1466,7 @@ const enviarPedido = () => {
                             </div>
                             <div v-if="!empresaSinIva(facturaEditorEmpresaId)">
                                 <InputLabel value="IVA %" />
-                                <TextInput v-model="facturaEditorTarifaOverride.iva_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full !py-1 text-[11px]" />
+                                <TextInput :model-value="facturaEditorIvaPorcentaje" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @update:model-value="actualizarIvaPorcentajeEditor" />
                             </div>
                             <label class="mt-5 flex items-center gap-2 text-xs text-gray-700">
                                 <Checkbox v-model:checked="facturaEditorTarifaOverride.persistir_tarifa" :disabled="!facturaEditorGroup.isSingleRelacion" />
