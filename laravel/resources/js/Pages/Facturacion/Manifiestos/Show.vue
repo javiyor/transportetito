@@ -1284,13 +1284,13 @@ const enviarPedido = () => {
             </template>
         </DialogModal>
 
-        <DialogModal :show="facturaEditorOpen" max-width="2xl" @close="facturaEditorOpen = false">
+        <DialogModal :show="facturaEditorOpen" max-width="4xl" @close="facturaEditorOpen = false">
             <template #title>Editar factura del manifiesto</template>
             <template #content>
-                <form v-if="facturaEditorGroup" class="max-h-[70vh] space-y-4 overflow-y-auto pr-1" @submit.prevent="guardarEdicionFactura">
+                <form v-if="facturaEditorGroup" class="max-h-[calc(100vh-180px)] space-y-2 overflow-y-auto pr-1" @submit.prevent="guardarEdicionFactura">
                     <p class="text-xs text-gray-600">{{ facturaEditorForm.items.length }} pedidos cargados desde el manifiesto.</p>
 
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div class="relative">
                             <div class="flex items-center justify-between gap-2">
                                 <InputLabel value="Remitente" />
@@ -1337,42 +1337,41 @@ const enviarPedido = () => {
                             <div v-else-if="facturaEditorDestinatarioDropdown && facturaEditorDestinatarioSearch" class="absolute z-20 mt-1 w-full rounded border border-gray-300 bg-white p-3 text-xs text-gray-500 shadow-lg">No se encontraron clientes.</div>
                             <InputError :message="facturaEditorForm.errors.destinatario_cuenta_id" />
                         </div>
+                        <label class="flex items-center gap-2 rounded border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900 sm:mt-5">
+                            <Checkbox v-model:checked="facturaEditorForm.facturar_en_destino" />
+                            <span class="font-medium">Facturar en destino</span>
+                        </label>
                     </div>
                     <p class="text-[10px] text-gray-500">F3 enfoca la búsqueda de remitente; F4 enfoca la búsqueda de destinatario.</p>
 
-                    <label class="flex items-center gap-2 rounded border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
-                        <Checkbox v-model:checked="facturaEditorForm.facturar_en_destino" />
-                        <span class="font-medium">Facturar en destino</span>
-                    </label>
-
                     <div class="overflow-x-auto rounded border border-gray-200">
-                        <table class="min-w-[760px] divide-y divide-gray-200 text-xs">
+                        <table class="min-w-[760px] divide-y divide-gray-200 text-[11px]">
                             <thead class="bg-gray-50">
                                 <tr>
-                                    <th class="px-2 py-2 text-right font-medium text-gray-500">Bultos</th>
-                                    <th class="px-2 py-2 text-right font-medium text-gray-500">Palets</th>
-                                    <th class="px-2 py-2 text-right font-medium text-gray-500">Valor declarado</th>
-                                    <th class="px-2 py-2 text-right font-medium text-gray-500">CR</th>
-                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Remito</th>
-                                    <th class="px-2 py-2 text-left font-medium text-gray-500">Descripción / observación</th>
+                                    <th class="px-1.5 py-1 text-right font-medium text-gray-500">Bultos</th>
+                                    <th class="px-1.5 py-1 text-right font-medium text-gray-500">Palets</th>
+                                    <th class="px-1.5 py-1 text-right font-medium text-gray-500">Valor declarado</th>
+                                    <th class="px-1.5 py-1 text-right font-medium text-gray-500">CR</th>
+                                    <th class="px-1.5 py-1 text-left font-medium text-gray-500">Remito</th>
+                                    <th class="px-1.5 py-1 text-left font-medium text-gray-500">Descripción / observación</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100 bg-white">
                                 <tr v-for="item in facturaEditorForm.items" :key="item.pedido_id">
-                                    <td class="px-2 py-1.5"><TextInput v-model="item.bultos" type="number" min="0" class="block w-16 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
-                                    <td class="px-2 py-1.5"><TextInput v-model="item.palets" type="number" min="0" class="block w-16 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
-                                    <td class="px-2 py-1.5"><TextInput v-model="item.valor_declarado" type="number" min="0" step="0.01" class="block w-28 text-right text-xs" @input="facturaEditorNetoInput = null" /></td>
+                                    <td class="px-1.5 py-1"><TextInput v-model="item.bultos" type="number" min="0" class="block w-14 !py-1 text-right text-[11px]" @input="facturaEditorNetoInput = null" /></td>
+                                    <td class="px-1.5 py-1"><TextInput v-model="item.palets" type="number" min="0" class="block w-14 !py-1 text-right text-[11px]" @input="facturaEditorNetoInput = null" /></td>
+                                    <td class="px-1.5 py-1"><TextInput v-model="item.valor_declarado" type="number" min="0" step="0.01" class="block w-24 !py-1 text-right text-[11px]" @input="facturaEditorNetoInput = null" /></td>
                                     <td class="px-2 py-1.5">
                                         <div class="flex items-center gap-1.5">
                                             <Checkbox v-model:checked="item.cobrar_cr" @change="cambiarCobroCr(item)" />
-                                            <TextInput v-if="item.cobrar_cr" v-model="item.cr_importe" type="number" min="0" step="0.01" class="block w-24 text-right text-xs" @input="facturaEditorNetoInput = null" />
+                                            <TextInput v-if="item.cobrar_cr" v-model="item.cr_importe" type="number" min="0" step="0.01" class="block w-20 !py-1 text-right text-[11px]" @input="facturaEditorNetoInput = null" />
                                             <span v-else class="text-[10px] text-gray-400">—</span>
                                         </div>
                                     </td>
-                                    <td class="px-2 py-1.5"><TextInput v-model="item.remito_numero" type="text" autocomplete="off" class="block w-28 text-xs" placeholder="Remito" /></td>
+                                    <td class="px-1.5 py-1"><TextInput v-model="item.remito_numero" type="text" autocomplete="off" class="block w-24 !py-1 text-[11px]" placeholder="Remito" /></td>
                                     <td class="px-2 py-1.5">
                                         <div class="flex items-center gap-1">
-                                            <TextInput v-model="item.observacion" type="text" autocomplete="off" class="block w-40 text-xs" placeholder="Descripción / observación" />
+                                            <TextInput v-model="item.observacion" type="text" autocomplete="off" class="block w-32 !py-1 text-[11px]" placeholder="Descripción / observación" />
                                             <Checkbox v-model:checked="item.es_devolucion" />
                                             <span class="whitespace-nowrap text-[10px] text-gray-500">Devolución</span>
                                         </div>
@@ -1383,29 +1382,29 @@ const enviarPedido = () => {
                     </div>
                     <InputError :message="facturaEditorForm.errors.items" />
 
-                    <div v-if="facturaEditorDetalle" class="rounded border border-gray-200 bg-gray-50 p-3">
-                        <div class="mb-2 text-xs font-semibold text-gray-800">Importe y tarifas</div>
-                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div v-if="facturaEditorDetalle" class="rounded border border-gray-200 bg-gray-50 p-2">
+                        <div class="mb-1.5 text-xs font-semibold text-gray-800">Importe y tarifas</div>
+                        <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-5">
                             <div>
                                 <div class="flex items-center gap-1">
                                     <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_bulto" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Tarifa bulto" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_bulto" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_bulto === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_bulto" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_bulto === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
                                     <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_palet" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Tarifa palet" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_palet" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_palet === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_palet" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_palet === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
                                     <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_valor" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="% valor declarado" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_valor_declarado_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" :disabled="facturaEditorTarifaOverride.usar_valor === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.tarifa_valor_declarado_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full !py-1 text-[11px]" :disabled="facturaEditorTarifaOverride.usar_valor === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <InputLabel value="Valor neto total" />
@@ -1414,7 +1413,7 @@ const enviarPedido = () => {
                                     type="number"
                                     min="0"
                                     step="0.01"
-                                    class="mt-1 block w-full text-xs"
+                                    class="mt-1 block w-full !py-1 text-[11px]"
                                     :disabled="!facturaEditorDetalle.bultos && !facturaEditorDetalle.palets"
                                     @update:model-value="actualizarTarifaDesdeValorNetoEditor"
                                 />
@@ -1424,48 +1423,48 @@ const enviarPedido = () => {
                                     <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_servicio_minimo" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Servicio mínimo" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturaEditorTarifaOverride.flete_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_servicio_minimo === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.flete_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" placeholder="Usar tarifa" :disabled="facturaEditorTarifaOverride.usar_servicio_minimo === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-1">
                                     <input type="checkbox" v-model="facturaEditorTarifaOverride.usar_seguro" class="rounded border-gray-300" @change="facturaEditorNetoInput = null" />
                                     <InputLabel value="Aplicar seguro" class="!mb-0" />
                                 </div>
-                                <TextInput v-model="facturaEditorTarifaOverride.seguro_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" :disabled="facturaEditorTarifaOverride.usar_seguro === false" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.seguro_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full !py-1 text-[11px]" :disabled="facturaEditorTarifaOverride.usar_seguro === false" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <InputLabel value="Seguro mínimo" />
-                                <TextInput v-model="facturaEditorTarifaOverride.seguro_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.seguro_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div>
                                 <InputLabel value="Seguro máximo" />
-                                <TextInput v-model="facturaEditorTarifaOverride.seguro_tope" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.seguro_tope" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                             </div>
                             <template v-if="facturaEditorTieneCr">
                                 <div>
                                     <InputLabel value="Comisión CR %" />
-                                <TextInput v-model="facturaEditorTarifaOverride.cr_comision_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                    <TextInput v-model="facturaEditorTarifaOverride.cr_comision_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                                 </div>
                                 <div>
                                     <InputLabel value="Comisión CR mínima" />
-                                <TextInput v-model="facturaEditorTarifaOverride.cr_comision_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                    <TextInput v-model="facturaEditorTarifaOverride.cr_comision_minimo" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                                 </div>
                                 <div>
                                     <InputLabel value="Comisión CR máxima" />
-                                <TextInput v-model="facturaEditorTarifaOverride.cr_comision_tope" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                    <TextInput v-model="facturaEditorTarifaOverride.cr_comision_tope" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                                 </div>
                                 <div>
                                     <InputLabel value="Comisión CR manual" />
-                                <TextInput v-model="facturaEditorTarifaOverride.comision_cr_manual" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                    <TextInput v-model="facturaEditorTarifaOverride.comision_cr_manual" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                                 </div>
                             </template>
                             <div>
                                 <InputLabel value="Servicio de retiro" />
-                                <TextInput v-model="facturaEditorTarifaOverride.servicio_retiro" type="number" min="0" step="0.01" class="mt-1 block w-full text-xs" @input="facturaEditorNetoInput = null" />
+                                <TextInput v-model="facturaEditorTarifaOverride.servicio_retiro" type="number" min="0" step="0.01" class="mt-1 block w-full !py-1 text-[11px]" @input="facturaEditorNetoInput = null" />
                             </div>
                             <div v-if="!empresaSinIva(facturaEditorEmpresaId)">
                                 <InputLabel value="IVA %" />
-                                <TextInput v-model="facturaEditorTarifaOverride.iva_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full text-xs" />
+                                <TextInput v-model="facturaEditorTarifaOverride.iva_pct" type="number" min="0" step="0.0001" class="mt-1 block w-full !py-1 text-[11px]" />
                             </div>
                             <label class="mt-5 flex items-center gap-2 text-xs text-gray-700">
                                 <Checkbox v-model:checked="facturaEditorTarifaOverride.persistir_tarifa" :disabled="!facturaEditorGroup.isSingleRelacion" />
