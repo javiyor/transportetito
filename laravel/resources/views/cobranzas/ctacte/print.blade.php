@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>Cuenta corriente</title>
     <style>
-        @page { margin: 6mm; }
+        @page { size: A4 portrait; margin: 6mm; }
         body { font-family: Arial, sans-serif; color: #111827; margin: 10px; font-size: 9px; line-height: 1.15; }
         h1 { margin: 6px 0; font-size: 15px; line-height: 1.15; }
         h3 { margin: 8px 0 4px; font-size: 10px; line-height: 1.15; }
