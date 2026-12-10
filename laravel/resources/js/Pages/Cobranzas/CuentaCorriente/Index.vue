@@ -63,6 +63,37 @@ const selectAll = () => {
     }
 };
 
+const tipoLabel = (tipo) => {
+    const labels = {
+        factura_interna: 'Factura',
+        factura_manual: 'Factura manual',
+        factura_a: 'Factura A',
+        factura_b: 'Factura B',
+        factura_c: 'Factura C',
+        factura_e: 'Factura E',
+        factura_m: 'Factura M',
+        factura_credito_a: 'Factura de crédito A',
+        factura_credito_b: 'Factura de crédito B',
+        factura_credito_c: 'Factura de crédito C',
+        nota_credito_interna: 'Nota de crédito',
+        nota_credito_manual: 'Nota de crédito manual',
+        nota_credito_a: 'Nota de crédito A',
+        nota_credito_b: 'Nota de crédito B',
+        nota_credito_c: 'Nota de crédito C',
+        nota_credito_e: 'Nota de crédito E',
+        nota_credito_m: 'Nota de crédito M',
+        nota_debito_interna: 'Nota de débito',
+        nota_debito_manual: 'Nota de débito manual',
+        nota_debito_a: 'Nota de débito A',
+        nota_debito_b: 'Nota de débito B',
+        nota_debito_c: 'Nota de débito C',
+        nota_debito_e: 'Nota de débito E',
+        nota_debito_m: 'Nota de débito M',
+    };
+
+    return labels[tipo] || tipo || 'Comprobante';
+};
+
 const printSelected = () => {
     const ids = Array.from(selectedIds.value);
     if (!ids.length) return;
