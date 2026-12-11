@@ -137,9 +137,11 @@ class CuentaCorrienteNotaStoreController extends Controller
                 ? ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito' : 'nota_debito')
                 : $data['tipo'];
             $calculoNota = (array) data_get($detalle, 'calculo', []);
-            $subtotalNota = null;
-            $ivaNota = null;
-            $tributosNota = null;
+            // Manual account-current notes have no ARCA tax breakdown. Persist
+            // their face value as subtotal because comprobantes.subtotal is NOT NULL.
+            $subtotalNota = abs((float) $data['importe']);
+            $ivaNota = 0.0;
+            $tributosNota = 0.0;
             if ($origen) {
                 $totalOrigen = abs((float) ($calculoNota['total'] ?? $origen->total));
                 $proporcion = $totalOrigen > 0 ? abs((float) $data['importe']) / $totalOrigen : 0;
