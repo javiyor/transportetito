@@ -53,7 +53,7 @@ const movimientosOpen = ref(false);
 const eliminandoNotaPendienteId = ref(null);
 
 const ajusteForm = useForm({ tipo: 'ajuste_debito', fecha: new Date().toISOString().slice(0, 10), moneda: 'ARS', importe: '', observacion: '' });
-const notaForm = useForm({ tipo: 'nota_debito_manual', fecha: new Date().toISOString().slice(0, 10), moneda: 'ARS', importe: '', motivo: '', comprobante_origen_id: '' });
+const notaForm = useForm({ tipo: 'nota_debito_manual', fecha: new Date().toISOString().slice(0, 10), moneda: 'ARS', importe: '', iva_pct: '21', motivo: '', comprobante_origen_id: '' });
 const vincularNotaForm = useForm({ comprobante_origen_id: '' });
 const emailPendientesForm = useForm({});
 
@@ -297,6 +297,13 @@ const submitNota = () => notaForm.post(route('cobranzas.ctacte.notas.store', pro
     preserveScroll: true,
     onSuccess: () => { comprobantesOpen.value = true; },
 });
+const notaDebitoIva = computed(() => {
+    if (notaForm.tipo !== 'nota_debito_manual' || notaForm.comprobante_origen_id) return 0;
+    const total = Number(notaForm.importe || 0);
+    const alicuota = Number(notaForm.iva_pct || 0);
+    return total > 0 ? Math.round((total * alicuota / (100 + alicuota) + Number.EPSILON) * 100) / 100 : 0;
+});
+const notaDebitoNeto = computed(() => Math.round(((Number(notaForm.importe || 0) - notaDebitoIva.value) + Number.EPSILON) * 100) / 100);
 const cambiarTipoNota = () => {
     if (!['nota_credito_manual', 'nota_debito_manual'].includes(notaForm.tipo)) notaForm.comprobante_origen_id = '';
 };
@@ -567,7 +574,22 @@ const formatNum = (n) => {
                             <div class="grid grid-cols-3 gap-2">
                                 <TextInput v-model="notaForm.fecha" type="date" class="block w-full text-xs" />
                                 <select v-model="notaForm.moneda" @change="notaForm.comprobante_origen_id = ''" class="block w-full border-gray-300 rounded-md shadow-sm text-xs"><option>ARS</option><option>USD</option><option>EUR</option><option>BRL</option></select>
-                                <TextInput v-model="notaForm.importe" type="number" min="0.01" step="0.01" class="block w-full text-xs" placeholder="Importe" />
+                                <TextInput v-model="notaForm.importe" type="number" min="0.01" step="0.01" class="block w-full text-xs" placeholder="Total con IVA" />
+                            </div>
+                            <div v-if="notaForm.tipo === 'nota_debito_manual' && !notaForm.comprobante_origen_id" class="space-y-1 rounded border border-indigo-100 bg-indigo-50/60 p-2">
+                                <label class="block text-xs font-medium text-gray-700">Alícuota de IVA</label>
+                                <select v-model="notaForm.iva_pct" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
+                                    <option value="0">Sin IVA</option>
+                                    <option value="2.5">2,5%</option>
+                                    <option value="5">5%</option>
+                                    <option value="10.5">10,5%</option>
+                                    <option value="21">21%</option>
+                                    <option value="27">27%</option>
+                                </select>
+                                <div class="flex justify-between text-[10px] text-gray-600">
+                                    <span>Neto: {{ formatNum(notaDebitoNeto) }}</span>
+                                    <span>IVA: {{ formatNum(notaDebitoIva) }}</span>
+                                </div>
                             </div>
                             <InputError :message="notaForm.errors.fecha" />
                             <InputError :message="notaForm.errors.moneda" />

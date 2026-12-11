@@ -9,6 +9,15 @@ use RuntimeException;
 
 class NotaFiscalImportesTest extends TestCase
 {
+    public function test_calculates_iva_included_in_a_standalone_note_total(): void
+    {
+        $importes = (new NotaFiscalImportes)->desdeTotal(1210, 21);
+
+        $this->assertSame(1000.0, $importes['subtotal']);
+        $this->assertSame(210.0, $importes['iva']);
+        $this->assertSame(1210.0, $importes['subtotal'] + $importes['iva']);
+    }
+
     public function test_calculates_note_tax_proportionally_and_keeps_amounts_balanced(): void
     {
         $origen = new Comprobante([

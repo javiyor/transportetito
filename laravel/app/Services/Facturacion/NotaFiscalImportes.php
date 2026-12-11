@@ -8,6 +8,22 @@ use RuntimeException;
 class NotaFiscalImportes
 {
     /** @return array{subtotal: float, iva: float, tributos: float, total: float, iva_pct: float} */
+    public function desdeTotal(float $total, float $ivaPct): array
+    {
+        $total = round(abs($total), 2);
+        $ivaPct = max(0, $ivaPct);
+        $iva = $ivaPct > 0 ? round($total * $ivaPct / (100 + $ivaPct), 2) : 0.0;
+
+        return [
+            'subtotal' => round($total - $iva, 2),
+            'iva' => $iva,
+            'tributos' => 0.0,
+            'total' => $total,
+            'iva_pct' => $ivaPct,
+        ];
+    }
+
+    /** @return array{subtotal: float, iva: float, tributos: float, total: float, iva_pct: float} */
     public function desdeComprobanteOrigen(Comprobante $origen, float $totalNota): array
     {
         $calculoOrigen = (array) data_get($origen->detalle_facturacion, 'calculo', []);

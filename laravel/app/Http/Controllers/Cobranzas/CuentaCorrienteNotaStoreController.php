@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
 use App\Models\TerceroCuenta;
+use App\Services\Facturacion\NotaFiscalImportes;
 use App\Services\Moneda\TipoCambioResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,12 @@ use Illuminate\Validation\ValidationException;
 
 class CuentaCorrienteNotaStoreController extends Controller
 {
-    public function __invoke(Request $request, TerceroCuenta $cuenta, TipoCambioResolver $tipoCambioResolver): RedirectResponse
+    public function __invoke(
+        Request $request,
+        TerceroCuenta $cuenta,
+        TipoCambioResolver $tipoCambioResolver,
+        NotaFiscalImportes $notaFiscalImportes,
+    ): RedirectResponse
     {
         abort_unless((int) $cuenta->empresa_id === (int) ($request->user()->current_empresa_id ?: 0), 404);
 
@@ -23,6 +29,7 @@ class CuentaCorrienteNotaStoreController extends Controller
             'fecha' => ['required', 'date'],
             'moneda' => ['required', 'in:ARS,USD,EUR,BRL'],
             'importe' => ['required', 'numeric', 'gt:0'],
+            'iva_pct' => ['nullable', 'numeric', 'in:0,2.5,5,10.5,21,27'],
             'motivo' => ['required', 'string', 'max:255'],
             'comprobante_origen_id' => ['nullable', 'integer'],
         ]);
@@ -31,7 +38,7 @@ class CuentaCorrienteNotaStoreController extends Controller
         $cotizacion = $tipoCambioResolver->resolver($empresa, $data['moneda'], $data['fecha']);
         $signed = $data['tipo'] === 'nota_debito_manual' ? $data['importe'] : (-1 * $data['importe']);
 
-        $comprobante = DB::transaction(function () use ($data, $cuenta, $cotizacion, $signed) {
+        $comprobante = DB::transaction(function () use ($data, $cuenta, $cotizacion, $signed, $notaFiscalImportes) {
             $origen = null;
             if (! empty($data['comprobante_origen_id'])) {
                 $origen = Comprobante::query()
@@ -101,6 +108,16 @@ class CuentaCorrienteNotaStoreController extends Controller
             }
             $detalle['cotizacion'] = $cotizacion;
             $detalle['manual'] = true;
+            if (! $origen && $data['tipo'] === 'nota_debito_manual') {
+                $ivaPct = (float) ($data['iva_pct'] ?? 21);
+                $importesNota = $notaFiscalImportes->desdeTotal((float) $data['importe'], $ivaPct);
+                $detalle['calculo'] = array_merge($importesNota, [
+                    'subtotal_gravado' => $importesNota['subtotal'],
+                    'tributos_total' => $importesNota['tributos'],
+                    'moneda' => $data['moneda'],
+                    'cotizacion' => $cotizacion,
+                ]);
+            }
             if ($origen) {
                 if ($data['tipo'] === 'nota_credito_manual') {
                     $detalle['nota_credito_de'] = $origen->id;
@@ -137,12 +154,14 @@ class CuentaCorrienteNotaStoreController extends Controller
                 ? ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito' : 'nota_debito')
                 : $data['tipo'];
             $calculoNota = (array) data_get($detalle, 'calculo', []);
-            // Manual account-current notes have no ARCA tax breakdown. Persist
-            // their face value as subtotal because comprobantes.subtotal is NOT NULL.
-            $subtotalNota = abs((float) $data['importe']);
+            // Persist a non-null subtotal for standalone manual notes.
+            $subtotalNota = round(abs((float) $data['importe']), 2);
             $ivaNota = 0.0;
             $tributosNota = 0.0;
-            if ($origen) {
+            if (! $origen && $data['tipo'] === 'nota_debito_manual') {
+                $subtotalNota = (float) $calculoNota['subtotal_gravado'];
+                $ivaNota = (float) $calculoNota['iva'];
+            } elseif ($origen) {
                 $totalOrigen = abs((float) ($calculoNota['total'] ?? $origen->total));
                 $proporcion = $totalOrigen > 0 ? abs((float) $data['importe']) / $totalOrigen : 0;
                 $subtotalNota = round(abs((float) ($calculoNota['subtotal_gravado'] ?? $origen->subtotal ?? 0)) * $proporcion, 2);
