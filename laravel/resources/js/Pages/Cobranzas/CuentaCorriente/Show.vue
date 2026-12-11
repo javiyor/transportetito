@@ -310,13 +310,13 @@ const submitNota = () => notaForm.post(route('cobranzas.ctacte.notas.store', pro
     preserveScroll: true,
     onSuccess: () => { comprobantesOpen.value = true; },
 });
-const notaDebitoIva = computed(() => {
-    if (notaForm.tipo !== 'nota_debito_manual' || notaForm.comprobante_origen_id) return 0;
+const notaIva = computed(() => {
+    if (!['nota_debito_manual', 'nota_credito_manual'].includes(notaForm.tipo) || notaForm.comprobante_origen_id) return 0;
     const total = Number(notaForm.importe || 0);
     const alicuota = Number(notaForm.iva_pct || 0);
     return total > 0 ? Math.round((total * alicuota / (100 + alicuota) + Number.EPSILON) * 100) / 100 : 0;
 });
-const notaDebitoNeto = computed(() => Math.round(((Number(notaForm.importe || 0) - notaDebitoIva.value) + Number.EPSILON) * 100) / 100);
+const notaNeto = computed(() => Math.round(((Number(notaForm.importe || 0) - notaIva.value) + Number.EPSILON) * 100) / 100);
 const cambiarTipoNota = () => {
     if (!['nota_credito_manual', 'nota_debito_manual'].includes(notaForm.tipo)) notaForm.comprobante_origen_id = '';
 };
@@ -589,7 +589,7 @@ const formatNum = (n) => {
                                 <select v-model="notaForm.moneda" @change="notaForm.comprobante_origen_id = ''" class="block w-full border-gray-300 rounded-md shadow-sm text-xs"><option>ARS</option><option>USD</option><option>EUR</option><option>BRL</option></select>
                                 <TextInput v-model="notaForm.importe" type="number" min="0.01" step="0.01" class="block w-full text-xs" placeholder="Total con IVA" />
                             </div>
-                            <div v-if="notaForm.tipo === 'nota_debito_manual' && !notaForm.comprobante_origen_id" class="space-y-1 rounded border border-indigo-100 bg-indigo-50/60 p-2">
+                            <div v-if="['nota_debito_manual', 'nota_credito_manual'].includes(notaForm.tipo) && !notaForm.comprobante_origen_id" class="space-y-1 rounded border border-indigo-100 bg-indigo-50/60 p-2">
                                 <label class="block text-xs font-medium text-gray-700">Alícuota de IVA</label>
                                 <select v-model="notaForm.iva_pct" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
                                     <option value="0">Sin IVA</option>
@@ -600,8 +600,8 @@ const formatNum = (n) => {
                                     <option value="27">27%</option>
                                 </select>
                                 <div class="flex justify-between text-[10px] text-gray-600">
-                                    <span>Neto: {{ formatNum(notaDebitoNeto) }}</span>
-                                    <span>IVA: {{ formatNum(notaDebitoIva) }}</span>
+                                    <span>Neto: {{ formatNum(notaNeto) }}</span>
+                                    <span>IVA: {{ formatNum(notaIva) }}</span>
                                 </div>
                             </div>
                             <InputError :message="notaForm.errors.fecha" />

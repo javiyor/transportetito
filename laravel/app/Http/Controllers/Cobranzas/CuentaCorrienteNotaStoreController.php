@@ -117,7 +117,7 @@ class CuentaCorrienteNotaStoreController extends Controller
             }
             $detalle['cotizacion'] = $cotizacion;
             $detalle['manual'] = true;
-            if (! $origen && $data['tipo'] === 'nota_debito_manual') {
+            if (! $origen && in_array($data['tipo'], ['nota_debito_manual', 'nota_credito_manual'], true)) {
                 $ivaPct = (float) ($data['iva_pct'] ?? 21);
                 $importesNota = $notaFiscalImportes->desdeTotal((float) $data['importe'], $ivaPct);
                 $detalle['calculo'] = array_merge($importesNota, [
@@ -174,7 +174,7 @@ class CuentaCorrienteNotaStoreController extends Controller
             $subtotalNota = round(abs((float) $data['importe']), 2);
             $ivaNota = 0.0;
             $tributosNota = 0.0;
-            if (! $origen && $data['tipo'] === 'nota_debito_manual') {
+            if (! $origen && in_array($data['tipo'], ['nota_debito_manual', 'nota_credito_manual'], true)) {
                 $subtotalNota = (float) $calculoNota['subtotal_gravado'];
                 $ivaNota = (float) $calculoNota['iva'];
             } elseif ($origen) {
