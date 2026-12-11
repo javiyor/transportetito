@@ -196,9 +196,16 @@ class ManualInvoiceStoreController extends Controller
         ];
 
         $discrimina = (bool) ($data['discrimina'] ?? false);
+        $subtotalComprobante = $discrimina
+            ? (float) ($data['subtotal'] ?? $data['total'])
+            : abs((float) $data['total']);
+        $ivaComprobante = $discrimina ? (float) ($data['iva'] ?? 0) : 0.0;
         if ($discrimina) {
-            $detalleCalulo['subtotal_gravado'] = (float) ($data['subtotal'] ?? $data['total']);
-            $detalleCalulo['iva'] = (float) ($data['iva'] ?? 0);
+            $detalleCalulo['subtotal_gravado'] = $subtotalComprobante;
+            $detalleCalulo['iva'] = $ivaComprobante;
+        } else {
+            $detalleCalulo['subtotal_gravado'] = $subtotalComprobante;
+            $detalleCalulo['iva'] = 0.0;
         }
         if ($requiereAutorizacionArca) {
             $detalleCalulo['cotizacion'] = $cotizacion;
@@ -226,8 +233,8 @@ class ManualInvoiceStoreController extends Controller
             'estado' => 'emitida',
             'moneda' => $data['moneda'],
             'total' => $totalComprobante,
-            'subtotal' => $discrimina ? (float) ($data['subtotal'] ?? $data['total']) : null,
-            'iva_total' => $discrimina ? (float) ($data['iva'] ?? 0) : null,
+            'subtotal' => $subtotalComprobante,
+            'iva_total' => $ivaComprobante,
             'tributos_total' => 0,
             'fecha_emision' => $data['fecha_emision'],
             'comprobante_origen_id' => $origen?->id,

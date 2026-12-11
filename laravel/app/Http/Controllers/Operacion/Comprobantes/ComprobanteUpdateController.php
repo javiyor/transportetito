@@ -161,6 +161,10 @@ class ComprobanteUpdateController extends Controller
         $esNotaDebito = $esNotaDebitoManual || $esNotaDebitoArca;
         $arcaTipoCbte = $tieneCae ? $tipoArca['arca'] : null;
         $discrimina = (bool) ($data['discrimina'] ?? false);
+        $subtotalComprobante = $discrimina
+            ? (float) ($data['subtotal'] ?? $data['total'])
+            : abs((float) $data['total']);
+        $ivaComprobante = $discrimina ? (float) ($data['iva_total'] ?? 0) : 0.0;
         $disponibleHojaRuta = ! $esNotaCredito && ! $esNotaDebito && (bool) ($data['disponible_para_hoja_ruta'] ?? false);
         $cotizacion = ['tasa_ars' => 1];
         if ($requiereAutorizacionArca && $data['moneda'] !== 'ARS') {
@@ -184,8 +188,8 @@ class ComprobanteUpdateController extends Controller
         $detalle['calculo'] = array_merge((array) ($detalle['calculo'] ?? []), [
             'total' => (float) $data['total'],
             'moneda' => $data['moneda'],
-            'subtotal_gravado' => $discrimina ? (float) ($data['subtotal'] ?? $data['total']) : null,
-            'iva' => $discrimina ? (float) ($data['iva_total'] ?? 0) : null,
+            'subtotal_gravado' => $subtotalComprobante,
+            'iva' => $ivaComprobante,
             'tributos_total' => (float) ($data['tributos_total'] ?? 0),
         ]);
         if ($requiereAutorizacionArca) {
@@ -229,8 +233,8 @@ class ComprobanteUpdateController extends Controller
                 'tipo' => $tipo,
                 'moneda' => $data['moneda'],
                 'total' => $esNotaCredito ? -abs((float) $data['total']) : abs((float) $data['total']),
-                'subtotal' => $discrimina ? (float) ($data['subtotal'] ?? $data['total']) : null,
-                'iva_total' => $discrimina ? (float) ($data['iva_total'] ?? 0) : null,
+                'subtotal' => $subtotalComprobante,
+                'iva_total' => $ivaComprobante,
                 'tributos_total' => (float) ($data['tributos_total'] ?? 0),
                 'fecha_emision' => $data['fecha_emision'],
                 'disponible_para_hoja_ruta' => $disponibleHojaRuta,
