@@ -57,10 +57,17 @@ class CuentaCorrienteNotaStoreController extends Controller
                     && str_starts_with($origenTipo, 'nota_debito');
                 $esNotaDebitoParaCreditoOrigen = $data['tipo'] === 'nota_credito_manual'
                     && str_starts_with($origenTipo, 'nota_debito');
+                $esNotaDebitoManualInterna = $data['tipo'] === 'nota_credito_manual'
+                    && $origenTipo === 'nota_debito_manual'
+                    && empty($origen?->arca_cae)
+                    && ! $origen?->requiere_autorizacion_arca;
                 $familiaOrigen = match ((string) ($origen?->arca_tipo_cbte ?? '')) {
                     'FA', 'FCA', 'NCA', 'NDA' => 'a',
                     'FB', 'FCB', 'NCB', 'NDB' => 'b',
                     'FC', 'FCC', 'NCC', 'NDC' => 'c',
+                    '1', '01', '2', '02', '3', '03', '201', '202', '203' => 'a',
+                    '6', '06', '7', '07', '8', '08', '206', '207', '208' => 'b',
+                    '11', '12', '13', '211', '212', '213' => 'c',
                     default => null,
                 };
 
@@ -69,10 +76,10 @@ class CuentaCorrienteNotaStoreController extends Controller
                     || (int) $origen->facturar_cuenta_id !== (int) $cuenta->id
                     || (! $esFacturaOrigen && ! $esNotaCreditoOrigen && ! $esNotaDebitoOrigen && ! $esNotaDebitoParaCreditoOrigen)
                     || $origen->estado === 'anulada'
-                    || ! $origen->arca_cae
-                    || ! $familiaOrigen) {
+                    || (! $origen->arca_cae && ! $esNotaDebitoManualInterna)
+                    || ($origen->arca_cae && ! $familiaOrigen)) {
                     throw ValidationException::withMessages([
-                        'comprobante_origen_id' => 'Elegí una factura o nota fiscal autorizada del tipo permitido para esta relación.',
+                        'comprobante_origen_id' => 'Elegí una factura o nota de débito interna de esta cuenta, o un comprobante fiscal autorizado compatible.',
                     ]);
                 }
 
@@ -149,8 +156,15 @@ class CuentaCorrienteNotaStoreController extends Controller
                 }
             }
 
+            $notaDebitoManualInterna = $origen
+                && $data['tipo'] === 'nota_credito_manual'
+                && (string) $origen->tipo === 'nota_debito_manual'
+                && empty($origen->arca_cae)
+                && ! $origen->requiere_autorizacion_arca;
             $tipo = $origen
-                ? ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito_interna' : 'nota_debito_interna')
+                ? ($notaDebitoManualInterna
+                    ? 'nota_credito_manual'
+                    : ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito_interna' : 'nota_debito_interna'))
                 : $data['tipo'];
             $tipoMovimiento = $origen
                 ? ($data['tipo'] === 'nota_credito_manual' ? 'nota_credito' : 'nota_debito')
@@ -185,7 +199,7 @@ class CuentaCorrienteNotaStoreController extends Controller
                 'fecha_emision' => $data['fecha'],
                 'comprobante_origen_id' => $origen?->id,
                 'motivo' => $data['motivo'],
-                'requiere_autorizacion_arca' => $origen !== null,
+                'requiere_autorizacion_arca' => $origen !== null && ! $notaDebitoManualInterna,
                 'detalle_facturacion' => $detalle,
             ]);
 

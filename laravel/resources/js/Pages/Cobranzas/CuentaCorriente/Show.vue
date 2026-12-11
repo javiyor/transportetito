@@ -181,17 +181,26 @@ const comprobantesPendientes = computed(() => {
     });
 });
 const facturasOrigenArca = computed(() => (props.comprobantes || [])
-    .filter((comprobante) => [
+    .filter((comprobante) => {
+        const esNotaDebitoInterna = comprobante.tipo === 'nota_debito_manual'
+            && !comprobante.arca_cae
+            && !comprobante.requiere_autorizacion_arca;
+        const tipoPermitido = [
         'factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c',
         'nota_credito_interna', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c',
-        'nota_debito_interna', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c',
-    ].includes(comprobante.tipo)
-        && comprobante.estado !== 'anulada'
-        && !!comprobante.arca_cae
-        && ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC', 'NCA', 'NCB', 'NCC', 'NDA', 'NDB', 'NDC'].includes(String(comprobante.arca_tipo_cbte || '')))
+        'nota_debito_interna', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c', 'nota_debito_manual',
+        ].includes(comprobante.tipo);
+        const tipoArcaPermitido = ['FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC', 'NCA', 'NCB', 'NCC', 'NDA', 'NDB', 'NDC', '1', '01', '2', '02', '3', '03', '6', '06', '7', '07', '8', '08', '11', '12', '13', '201', '202', '203', '206', '207', '208', '211', '212', '213']
+            .includes(String(comprobante.arca_tipo_cbte || '').trim().toUpperCase());
+
+        return tipoPermitido
+            && comprobante.estado !== 'anulada'
+            && (esNotaDebitoInterna || (!!comprobante.arca_cae && tipoArcaPermitido));
+    })
     .sort((a, b) => Number(b.id) - Number(a.id)));
 const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((origen) => {
-    if (origen.moneda !== nota?.moneda) return false;
+    const esNotaDebitoInterna = origen.tipo === 'nota_debito_manual' && !origen.arca_cae;
+    if (esNotaDebitoInterna) return nota?.tipo === 'nota_credito_manual';
 
     const esFactura = ['factura_interna', 'factura_a', 'factura_b', 'factura_c', 'factura_credito_a', 'factura_credito_b', 'factura_credito_c'].includes(origen.tipo);
     const esNotaCredito = String(origen.tipo || '').startsWith('nota_credito');
@@ -201,6 +210,10 @@ const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((origen
         ? esFactura || esNotaCredito || esNotaDebito
         : esFactura || esNotaDebito;
 });
+const seleccionarOrigenNota = (nota) => {
+    const origen = facturasOrigenArca.value.find((comprobante) => String(comprobante.id) === String(nota.comprobante_origen_id));
+    if (origen) nota.moneda = origen.moneda;
+};
 const emailPreviewOpen = ref(false);
 const emailPreviewTotals = computed(() => {
     const totals = new Map();
@@ -598,14 +611,14 @@ const formatNum = (n) => {
                             <InputError :message="notaForm.errors.motivo" />
                             <div v-if="['nota_credito_manual', 'nota_debito_manual'].includes(notaForm.tipo)" class="space-y-1">
                                 <label class="block text-xs font-medium text-gray-700">Comprobante de origen (opcional para autorizar en ARCA)</label>
-                                <select v-model="notaForm.comprobante_origen_id" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
+                                <select v-model="notaForm.comprobante_origen_id" @change="seleccionarOrigenNota(notaForm)" class="block w-full border-gray-300 rounded-md shadow-sm text-xs">
                                     <option value="">Sin factura origen (nota interna)</option>
                                     <option v-for="factura in facturasOrigenArcaPara(notaForm)" :key="factura.id" :value="factura.id">
                                         {{ tipoLabel(factura.tipo) }} {{ comprobanteNumero(factura) }} · {{ formatFecha(factura.fecha_emision) }} · {{ factura.moneda }} {{ formatNum(factura.total) }}
                                     </option>
                                 </select>
                                 <InputError :message="notaForm.errors.comprobante_origen_id" />
-                                <p class="text-[10px] text-gray-500">Al elegir una factura fiscal autorizada, la nota quedará pendiente para autorizar en ARCA.</p>
+                                <p class="text-[10px] text-gray-500">Al elegir un comprobante fiscal con CAE, la nota quedará pendiente para autorizar en ARCA. También podés aplicar una nota de débito interna al generar una nota de crédito manual.</p>
                                 <p v-if="!facturasOrigenArcaPara(notaForm).length" class="text-[10px] text-amber-700">No hay facturas autorizadas en {{ notaForm.moneda }} disponibles para vincular.</p>
                             </div>
                             <PrimaryButton class="!text-xs !px-3 !py-1.5" :disabled="notaForm.processing" @click="submitNota">Generar</PrimaryButton>
