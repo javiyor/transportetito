@@ -198,7 +198,7 @@ const facturasOrigenArcaPara = (nota) => facturasOrigenArca.value.filter((origen
     const esNotaDebito = String(origen.tipo || '').startsWith('nota_debito');
 
     return nota?.tipo === 'nota_debito_manual'
-        ? esFactura || esNotaCredito
+        ? esFactura || esNotaCredito || esNotaDebito
         : esFactura || esNotaDebito;
 });
 const emailPreviewOpen = ref(false);

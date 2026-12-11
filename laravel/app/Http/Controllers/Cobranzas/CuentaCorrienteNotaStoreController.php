@@ -53,7 +53,9 @@ class CuentaCorrienteNotaStoreController extends Controller
                 ], true);
                 $esNotaCreditoOrigen = $data['tipo'] === 'nota_debito_manual'
                     && str_starts_with($origenTipo, 'nota_credito');
-                $esNotaDebitoOrigen = $data['tipo'] === 'nota_credito_manual'
+                $esNotaDebitoOrigen = $data['tipo'] === 'nota_debito_manual'
+                    && str_starts_with($origenTipo, 'nota_debito');
+                $esNotaDebitoParaCreditoOrigen = $data['tipo'] === 'nota_credito_manual'
                     && str_starts_with($origenTipo, 'nota_debito');
                 $familiaOrigen = match ((string) ($origen?->arca_tipo_cbte ?? '')) {
                     'FA', 'FCA', 'NCA', 'NDA' => 'a',
@@ -65,7 +67,7 @@ class CuentaCorrienteNotaStoreController extends Controller
                 if (! $origen
                     || (int) $origen->empresa_id !== (int) $cuenta->empresa_id
                     || (int) $origen->facturar_cuenta_id !== (int) $cuenta->id
-                    || (! $esFacturaOrigen && ! $esNotaCreditoOrigen && ! $esNotaDebitoOrigen)
+                    || (! $esFacturaOrigen && ! $esNotaCreditoOrigen && ! $esNotaDebitoOrigen && ! $esNotaDebitoParaCreditoOrigen)
                     || $origen->estado === 'anulada'
                     || ! $origen->arca_cae
                     || ! $familiaOrigen) {
