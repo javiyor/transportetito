@@ -19,21 +19,24 @@ const form = useForm({
 const selectedItems = ref(new Map());
 let busquedaNombreTimer = null;
 const selectedCount = computed(() => selectedItems.value.size);
+const selectionKey = (flete) => flete.selection_id || `pedido:${flete.id}`;
 const allVisibleSelected = computed(() => props.pedidos.data.length > 0
-    && props.pedidos.data.every((pedido) => selectedItems.value.has(pedido.id)));
+    && props.pedidos.data.every((pedido) => selectedItems.value.has(selectionKey(pedido))));
 
 const toggleSelection = (pedido, checked) => {
     const next = new Map(selectedItems.value);
-    if (checked) next.set(pedido.id, pedido);
-    else next.delete(pedido.id);
+    const key = selectionKey(pedido);
+    if (checked) next.set(key, pedido);
+    else next.delete(key);
     selectedItems.value = next;
 };
 
 const toggleVisibleSelection = (event) => {
     const next = new Map(selectedItems.value);
     for (const pedido of props.pedidos.data) {
-        if (event.target.checked) next.set(pedido.id, pedido);
-        else next.delete(pedido.id);
+        const key = selectionKey(pedido);
+        if (event.target.checked) next.set(key, pedido);
+        else next.delete(key);
     }
     selectedItems.value = next;
 };
@@ -111,7 +114,12 @@ const exportExcel = () => {
     if (props.filtros.destinatario) params.set('destinatario', props.filtros.destinatario);
     params.set('export', 'excel');
     if (selectedItems.value.size) {
-        params.set('ids', [...selectedItems.value.keys()].join(','));
+        const rows = [...selectedItems.value.values()];
+        const pedidoIds = rows.filter((row) => !row.comprobante_id)
+            .flatMap((row) => row.pedido_ids || [row.id]);
+        const comprobanteIds = rows.map((row) => row.comprobante_id).filter(Boolean);
+        if (pedidoIds.length) params.set('ids', [...new Set(pedidoIds)].join(','));
+        if (comprobanteIds.length) params.set('comprobante_ids', [...new Set(comprobanteIds)].join(','));
     }
     window.open(route('operacion.fletes.index') + '?' + params.toString(), '_blank');
 };
@@ -244,8 +252,8 @@ const esMercaderiaEntregada = (pedido) => ['entregado', 'entregado_con_diferenci
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="p in pedidos.data" :key="p.id" :class="esMercaderiaEntregada(p) ? 'flete-entregado' : 'hover:bg-gray-50'" class="leading-none">
-                                <td class="px-1 py-0.5 text-center"><input type="checkbox" class="size-3.5 rounded border-gray-300 text-indigo-600" :checked="selectedItems.has(p.id)" :aria-label="`Seleccionar flete ${p.comprobante_arca_numero || p.id}`" @change="toggleSelection(p, $event.target.checked)" /></td>
+                            <tr v-for="p in pedidos.data" :key="p.selection_id || p.id" :class="esMercaderiaEntregada(p) ? 'flete-entregado' : 'hover:bg-gray-50'" class="leading-none">
+                                <td class="px-1 py-0.5 text-center"><input type="checkbox" class="size-3.5 rounded border-gray-300 text-indigo-600" :checked="selectedItems.has(selectionKey(p))" :aria-label="`Seleccionar flete ${p.comprobante_arca_numero || p.id}`" @change="toggleSelection(p, $event.target.checked)" /></td>
                                 <td class="px-1 py-0.5 text-[10px] font-mono text-gray-900 whitespace-nowrap">{{ p.comprobante_arca_numero || '—' }}</td>
                                 <td class="px-1 py-0.5 text-[10px] text-gray-700 max-w-[90px] truncate" :title="p.empresa">{{ p.empresa || '—' }}</td>
                                 <td class="px-1 py-0.5 text-[10px] text-gray-700 max-w-[110px] truncate" :title="p.remitente">{{ p.remitente || '—' }}</td>

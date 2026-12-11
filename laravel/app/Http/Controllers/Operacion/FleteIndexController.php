@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Operacion;
 use App\Http\Controllers\Controller;
 use App\Models\Pedido;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -60,15 +61,21 @@ class FleteIndexController extends Controller
         }
 
         if ($request->query('export') === 'excel') {
-            if ($request->query->has('ids')) {
-                $selectedIds = $request->query('ids');
-                if (is_string($selectedIds)) {
-                    $selectedIds = explode(',', $selectedIds);
+            if ($request->query->has('ids') || $request->query->has('comprobante_ids')) {
+                $selectedIds = $this->parseIds($request->query('ids', []));
+                $selectedComprobanteIds = $this->parseIds($request->query('comprobante_ids', []));
+                if ($selectedIds === [] && $selectedComprobanteIds === []) {
+                    $query->whereRaw('1 = 0');
                 }
-                $selectedIds = is_array($selectedIds)
-                    ? array_values(array_unique(array_filter(array_map('intval', $selectedIds), fn (int $id) => $id > 0)))
-                    : [];
-                $query->whereIn('pedidos.id', $selectedIds);
+                $query->where(function ($selectionQuery) use ($selectedIds, $selectedComprobanteIds) {
+                    if ($selectedIds !== []) {
+                        $selectionQuery->whereIn('pedidos.id', $selectedIds);
+                    }
+                    if ($selectedComprobanteIds !== []) {
+                        $method = $selectedIds === [] ? 'whereHas' : 'orWhereHas';
+                        $selectionQuery->{$method}('comprobantes', fn ($comprobanteQuery) => $comprobanteQuery->whereIn('comprobantes.id', $selectedComprobanteIds));
+                    }
+                });
             }
 
             return $this->exportExcel($query, $estado);
@@ -76,7 +83,11 @@ class FleteIndexController extends Controller
 
         $pedidos = $query->orderByDesc('created_at')->paginate(250);
 
-        $pedidos->through(fn ($pedido) => $this->mapFlete($pedido, $estado));
+        $pedidos->setCollection($pedidos->getCollection()
+            ->map(fn ($pedido) => $this->mapFlete($pedido, $estado))
+            ->groupBy(fn (array $flete) => $flete['comprobante_id'] ? 'comprobante_'.$flete['comprobante_id'] : 'pedido_'.$flete['id'])
+            ->map(fn (Collection $filas) => $this->agruparFletes($filas))
+            ->values());
 
         $estados = Pedido::query()
             ->whereNotNull('estado')
@@ -106,9 +117,11 @@ class FleteIndexController extends Controller
     private function mapFlete(Pedido $pedido, ?string $estadoFiltro = null): array
     {
         $manifiesto = $pedido->manifiestoIngreso;
-        $comprobante = $pedido->comprobantes->first(fn ($comprobante) => $comprobante->estado !== 'anulada');
+        $comprobante = $pedido->comprobantes->first(fn ($comprobante) => $comprobante->estado !== 'anulada'
+            && ! str_starts_with((string) $comprobante->tipo, 'nota_credito')
+            && ! str_starts_with((string) $comprobante->tipo, 'nota_debito'));
 
-        $itemsHojaRuta = $pedido->comprobantes->flatMap(fn ($c) => $c->hojaRutaItems);
+        $itemsHojaRuta = $comprobante?->hojaRutaItems ?? collect();
         $itemEntregado = $itemsHojaRuta->first(fn ($item) => in_array($item->estado_entrega, ['entregado', 'entregado_con_diferencia'], true));
         $itemEnReparto = $itemsHojaRuta->first(fn ($item) => $item->estado_entrega === 'pendiente');
         $itemEstadoFiltrado = match ($estadoFiltro) {
@@ -123,7 +136,9 @@ class FleteIndexController extends Controller
             : ($itemEntregado?->estado_entrega ?? ($itemEnReparto ? 'en_reparto' : $pedido->estado));
 
         return [
-            'id' => $pedido->id,
+            'id' => $comprobante?->id ?? $pedido->id,
+            'selection_id' => $comprobante ? 'comprobante:'.$comprobante->id : 'pedido:'.$pedido->id,
+            'pedido_ids' => [$pedido->id],
             'empresa' => $pedido->empresa?->razon_social ?? $manifiesto?->empresa?->razon_social ?? $pedido->empresa_id,
             'remitente' => $pedido->remitente?->razon_social,
             'destinatario' => $pedido->destinatario?->razon_social,
@@ -148,9 +163,55 @@ class FleteIndexController extends Controller
         ];
     }
 
+    private function agruparFletes(Collection $filas): array
+    {
+        $grupo = $filas->first();
+        if ($filas->count() === 1) {
+            return $grupo;
+        }
+
+        $grupo['pedido_ids'] = $filas->flatMap(fn (array $fila) => $fila['pedido_ids'] ?? [])
+            ->unique()
+            ->values()
+            ->all();
+        foreach (['remitente', 'destinatario', 'destino'] as $campo) {
+            $grupo[$campo] = $filas->pluck($campo)->filter()->unique()->implode(', ');
+        }
+        foreach (['bultos', 'palets'] as $campo) {
+            $grupo[$campo] = (int) $filas->sum($campo);
+        }
+
+        $fechasEntrega = $filas->pluck('fecha_entrega')->filter()->sort()->values();
+        $grupo['fecha_entrega'] = $fechasEntrega->last();
+
+        $estados = $filas->pluck('estado')->filter()->unique()->values();
+        if ($estados->contains('en_reparto')) {
+            $grupo['estado'] = 'en_reparto';
+        } elseif ($estados->isNotEmpty() && $estados->every(fn (string $estado) => in_array($estado, ['entregado', 'entregado_con_diferencia'], true))) {
+            $grupo['estado'] = $estados->contains('entregado_con_diferencia') ? 'entregado_con_diferencia' : 'entregado';
+        }
+
+        return $grupo;
+    }
+
+    private function parseIds(mixed $ids): array
+    {
+        if (is_string($ids)) {
+            $ids = explode(',', $ids);
+        }
+
+        return is_array($ids)
+            ? array_values(array_unique(array_filter(array_map('intval', $ids), fn (int $id) => $id > 0)))
+            : [];
+    }
+
     private function exportExcel($query, ?string $estadoFiltro = null): StreamedResponse
     {
         $pedidos = $query->orderByDesc('created_at')->get();
+        $filas = $pedidos
+            ->map(fn (Pedido $pedido) => $this->mapFlete($pedido, $estadoFiltro))
+            ->groupBy(fn (array $flete) => $flete['comprobante_id'] ? 'comprobante_'.$flete['comprobante_id'] : 'pedido_'.$flete['id'])
+            ->map(fn (Collection $grupo) => $this->agruparFletes($grupo));
 
         $headers = [
             'Factura ARCA', 'Empresa', 'Remitente', 'Destinatario', 'Destino',
@@ -159,7 +220,7 @@ class FleteIndexController extends Controller
         ];
 
         $filename = 'fletes-'.now()->format('Ymd-His').'.xls';
-        $callback = function () use ($headers, $pedidos, $estadoFiltro) {
+        $callback = function () use ($headers, $filas) {
             echo "\xEF\xBB\xBF";
             echo '<html><head><meta charset="UTF-8"><style>body{font-family:Arial,sans-serif}table{border-collapse:collapse}th,td{border:1px solid #d1d5db;padding:5px;font-size:11px}th{background:#f3f4f6;text-align:left}</style></head><body>';
             echo '<h3>Consulta de fletes</h3><table><thead><tr>';
@@ -168,8 +229,7 @@ class FleteIndexController extends Controller
             }
             echo '</tr></thead><tbody>';
 
-            foreach ($pedidos as $pedido) {
-                $row = $this->mapFlete($pedido, $estadoFiltro);
+            foreach ($filas as $row) {
                 $values = [
                     $row['comprobante_arca_numero'],
                     $row['empresa'],
