@@ -562,6 +562,9 @@
     // Resolve the printed letter and official ARCA code. WSFE stores symbolic
     // values such as FB, while imports may store the numeric code directly.
     $tipoArcaRaw = strtoupper(trim((string) $comprobante->arca_tipo_cbte));
+    if ($tipoArcaRaw === '' && ($esNotaCredito || $esNotaDebito)) {
+        $tipoArcaRaw = strtoupper(trim((string) ($comprobante->comprobanteOrigen?->arca_tipo_cbte ?? '')));
+    }
     $datosTipoArca = [
         'FA' => ['letra' => 'A', 'codigo' => '01'], 'NDA' => ['letra' => 'A', 'codigo' => '02'], 'NCA' => ['letra' => 'A', 'codigo' => '03'],
         'FB' => ['letra' => 'B', 'codigo' => '06'], 'NDB' => ['letra' => 'B', 'codigo' => '07'], 'NCB' => ['letra' => 'B', 'codigo' => '08'],
