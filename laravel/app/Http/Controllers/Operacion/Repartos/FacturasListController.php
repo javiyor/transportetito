@@ -75,6 +75,7 @@ class FacturasListController extends Controller
             ->where('estado', 'emitida')
             ->where('disponible_para_hoja_ruta', true)
             ->where('tipo', 'not like', 'nota_credito%')
+            ->where('tipo', 'not like', 'nota_debito%')
             ->whereDoesntHave('notasCredito', fn ($q) => $q
                 ->where('tipo', 'like', 'nota_credito%')
                 ->where('estado', '!=', 'anulada'))
@@ -100,7 +101,7 @@ class FacturasListController extends Controller
             $query->where('tipo', $tipo);
         }
 
-        $comprobantes = $query->get();
+        $comprobantes = $query->get()->unique('id')->values();
         $terceroIds = $comprobantes->flatMap(function (Comprobante $comprobante) {
             return collect([$comprobante->entregaCuenta?->tercero_id])
                 ->merge($comprobante->pedidos->pluck('destinatario_tercero_id'));

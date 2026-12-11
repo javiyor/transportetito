@@ -208,8 +208,8 @@ class ResumenFletesController extends Controller
         }
         $grupos[$clave]['empresas'][$comprobante->empresa_id] = $comprobante->empresa?->razon_social;
         $grupos[$clave]['total_cobrado'] += $totalCobrado;
-        $grupos[$clave]['viajes'][] = [
-            'comprobante_id' => $comprobante->id,
+        $viaje = [
+            'comprobante_id' => (int) $comprobante->id,
             'remitente_id' => $remitenteId,
             'destinatario_id' => $destinatarioId,
             'comprobante_tipo' => $comprobante->tipo,
@@ -217,6 +217,8 @@ class ResumenFletesController extends Controller
             'empresa' => $comprobante->empresa?->razon_social,
             'remitente' => $remitente?->razon_social ?: 'Sin identificar',
             'destinatario' => $destinatario?->razon_social ?: 'Sin identificar',
+            'remitentes' => $remitente?->razon_social ? [$remitente->razon_social] : [],
+            'destinatarios' => $destinatario?->razon_social ? [$destinatario->razon_social] : [],
             'remitos' => $pedidos->pluck('remito_numero')->filter()->values(),
             'pedidos' => $pedidos->count(),
             'valor_declarado' => round((float) $metricas['valor_declarado'], 2),
@@ -226,5 +228,30 @@ class ResumenFletesController extends Controller
             'palets' => (int) $metricas['palets'],
             'moneda_origen' => $metricas['moneda_origen'],
         ];
+
+        $indiceViajeExistente = collect($grupos[$clave]['viajes'])
+            ->search(fn (array $viajeExistente) => $viajeExistente['comprobante_id'] === (int) $comprobante->id);
+
+        if ($indiceViajeExistente === false) {
+            $grupos[$clave]['viajes'][] = $viaje;
+
+            return;
+        }
+
+        $viajeExistente = $grupos[$clave]['viajes'][$indiceViajeExistente];
+        foreach (['valor_declarado', 'flete', 'seguro', 'bultos', 'palets', 'pedidos'] as $campo) {
+            $viajeExistente[$campo] += $viaje[$campo];
+        }
+        $viajeExistente['remitos'] = collect($viajeExistente['remitos'])
+            ->merge($viaje['remitos'])
+            ->filter()
+            ->unique()
+            ->values();
+        foreach (['remitentes', 'destinatarios'] as $campo) {
+            $viajeExistente[$campo] = array_values(array_unique(array_merge($viajeExistente[$campo], $viaje[$campo])));
+        }
+        $viajeExistente['remitente'] = implode(', ', $viajeExistente['remitentes']) ?: 'Sin identificar';
+        $viajeExistente['destinatario'] = implode(', ', $viajeExistente['destinatarios']) ?: 'Sin identificar';
+        $grupos[$clave]['viajes'][$indiceViajeExistente] = $viajeExistente;
     }
 }
