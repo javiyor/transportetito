@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operacion\Comprobantes;
 
 use App\Http\Controllers\Controller;
+use App\Models\AsientoContable;
 use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\Empresa;
@@ -128,6 +129,11 @@ class ComprobanteIndexController extends Controller
         }
 
         $comprobantes = $query->paginate(30)->withQueryString();
+        $asientosPorComprobante = AsientoContable::query()
+            ->whereIn('empresa_id', $comprobantes->getCollection()->pluck('empresa_id')->unique())
+            ->where('referencia_tipo', 'comprobante')
+            ->whereIn('referencia_id', $comprobantes->getCollection()->pluck('id'))
+            ->pluck('id', 'referencia_id');
 
         $fechasEntrega = HojaRutaItem::query()
             ->whereIn('comprobante_id', $comprobantes->getCollection()->pluck('id'))
@@ -146,7 +152,7 @@ class ComprobanteIndexController extends Controller
             ->unique('subject_id')
             ->mapWithKeys(fn (AuditLog $log) => [$log->subject_id => $log->context['mensaje'] ?? null]);
 
-        $comprobantes->through(function (Comprobante $comprobante) use ($arcaTipos, $motivosAutorizacion, $empresaId, $fechasEntrega) {
+        $comprobantes->through(function (Comprobante $comprobante) use ($arcaTipos, $motivosAutorizacion, $empresaId, $fechasEntrega, $asientosPorComprobante) {
             $creditoEmitido = round((float) $comprobante->notasCredito
                 ->filter(fn (Comprobante $nota) => str_starts_with((string) $nota->tipo, 'nota_credito'))
                 ->where('estado', '!=', 'anulada')
@@ -261,6 +267,7 @@ class ComprobanteIndexController extends Controller
                             'nota_credito_manual', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c', 'nota_credito_e', 'nota_credito_m',
                             'nota_debito_manual', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c', 'nota_debito_e', 'nota_debito_m',
                         ], true)),
+                'asiento_contable_id' => $asientosPorComprobante[$comprobante->id] ?? null,
                 'credit_summary' => [
                     'credito_emitido' => $creditoEmitido,
                     'saldo_acreditable' => (string) $comprobante->tipo === 'factura_interna'

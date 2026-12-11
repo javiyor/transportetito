@@ -87,8 +87,17 @@ class ComprobanteShowController extends Controller
             )
             ->get(['id', 'tercero_id']);
 
+        $returnTo = $request->query('return_to');
+        if (! is_string($returnTo)
+            || ! str_starts_with($returnTo, '/')
+            || str_starts_with($returnTo, '//')
+            || parse_url($returnTo, PHP_URL_HOST)) {
+            $returnTo = route('operacion.comprobantes.index');
+        }
+
         return Inertia::render('Operacion/Comprobantes/Show', [
             'comprobante' => $comprobante,
+            'returnTo' => $returnTo,
             'arcaMotivo' => $arcaMotivo,
             'arcaTipoOpciones' => $arcaTipoOpciones,
             'cuentas' => $cuentas,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Cobranzas;
 
 use App\Http\Controllers\Controller;
+use App\Models\AsientoContable;
 use App\Models\Banco;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
@@ -87,7 +88,12 @@ class CuentaCorrienteShowController extends Controller
             ->orderByDesc('fecha_emision')
             ->orderByDesc('numero_interno')
             ->orderByDesc('id')
-            ->get(['id', 'tipo', 'estado', 'moneda', 'total', 'subtotal', 'iva_total', 'tributos_total', 'fecha_emision', 'arca_cae', 'arca_tipo_cbte', 'arca_error', 'arca_resultado', 'requiere_autorizacion_arca', 'arca_punto_venta', 'arca_numero', 'numero_interno', 'comprobante_origen_id']);
+            ->get(['id', 'empresa_id', 'tipo', 'estado', 'moneda', 'total', 'subtotal', 'iva_total', 'tributos_total', 'fecha_emision', 'arca_cae', 'arca_tipo_cbte', 'arca_error', 'arca_resultado', 'requiere_autorizacion_arca', 'arca_punto_venta', 'arca_numero', 'numero_interno', 'comprobante_origen_id']);
+        $asientosPorComprobante = AsientoContable::query()
+            ->where('empresa_id', $empresaId)
+            ->where('referencia_tipo', 'comprobante')
+            ->whereIn('referencia_id', $comprobantesRawDesc->pluck('id'))
+            ->pluck('id', 'referencia_id');
 
         $entregas = HojaRutaItem::query()
             ->whereIn('comprobante_id', $comprobantesRawDesc->pluck('id'))
@@ -117,7 +123,7 @@ class CuentaCorrienteShowController extends Controller
 
         $saldosComprobantes = $saldoNotasCredito->calcular($comprobantesRaw, $aplicacionesSum->all());
 
-        $comprobantes = $comprobantesRaw->map(function ($c) use ($aplicacionesSum, $saldosComprobantes, $entregas) {
+        $comprobantes = $comprobantesRaw->map(function ($c) use ($aplicacionesSum, $saldosComprobantes, $entregas, $asientosPorComprobante) {
             $aplicado = (float) ($aplicacionesSum[$c->id] ?? 0);
             $saldo = $saldosComprobantes[$c->id] ?? ['pendiente' => 0, 'is_credit' => (float) $c->total < 0];
             $pendiente = (float) $saldo['pendiente'];
@@ -135,6 +141,7 @@ class CuentaCorrienteShowController extends Controller
             $c->setAttribute('notas_aplicadas', $isCredito ? max(0, abs((float) $c->total) - abs($pendiente)) : 0);
             $c->setAttribute('entregado', $entrega !== null);
             $c->setAttribute('fecha_entrega', $entrega?->fecha_entrega);
+            $c->setAttribute('asiento_contable_id', $asientosPorComprobante[$c->id] ?? null);
 
             return $c;
         });

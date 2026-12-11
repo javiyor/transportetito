@@ -33,6 +33,9 @@ class ProveedorOrdenPagoStoreController extends Controller
             'moneda' => ['required', 'in:ARS,USD,EUR,BRL'],
             'comprobante_ids' => ['nullable', 'array'],
             'comprobante_ids.*' => ['string'],
+            'retenciones' => ['nullable', 'array'],
+            'retenciones.*.concepto' => ['required', 'in:iva,ganancias,iibb,suss,municipal'],
+            'retenciones.*.importe' => ['required', 'numeric', 'min:0.01'],
             'items' => ['nullable', 'array'],
             'items.*.medio' => ['required', 'string', 'max:64'],
             'items.*.importe' => ['required', 'numeric', 'gte:0'],
@@ -90,7 +93,16 @@ class ProveedorOrdenPagoStoreController extends Controller
         $chequesCreados = [];
         $contabilizacionError = null;
 
-        DB::transaction(function () use ($data, $cuenta, $empresaId, $cotizacion, $comprobanteIds, $creditOpIds, $request, &$itemsData, &$chequesCreados, &$contabilizacionError) {
+        $retenciones = collect($data['retenciones'] ?? [])
+            ->map(fn (array $retencion) => [
+                'concepto' => $retencion['concepto'],
+                'importe' => round((float) $retencion['importe'], 2),
+            ])
+            ->filter(fn (array $retencion) => $retencion['importe'] > 0)
+            ->values();
+        $totalRetenciones = round((float) $retenciones->sum('importe'), 2);
+
+        DB::transaction(function () use ($data, $cuenta, $empresaId, $cotizacion, $comprobanteIds, $creditOpIds, $request, $retenciones, $totalRetenciones, &$itemsData, &$chequesCreados, &$contabilizacionError) {
             foreach ($data['items'] ?? [] as $item) {
                 $itemData = [
                     'medio' => $item['medio'],
@@ -179,6 +191,7 @@ class ProveedorOrdenPagoStoreController extends Controller
             // Calcular saldo pendiente de comprobantes seleccionados
             $comprobantesPendientes = collect();
             $saldoComprobantesTotal = 0.0;
+            $saldoComprobantesConRetencion = 0.0;
             if (! empty($comprobanteIds)) {
                 $comprobantes = ProveedorComprobante::query()->whereIn('id', $comprobanteIds)->get();
                 foreach ($comprobantes as $comp) {
@@ -188,18 +201,30 @@ class ProveedorOrdenPagoStoreController extends Controller
                     if ($saldo > 0) {
                         $comprobantesPendientes->push(['comp' => $comp, 'saldo' => $saldo]);
                         $saldoComprobantesTotal += $saldo;
+                        $esCredito = str_starts_with((string) $comp->tipo, 'NC')
+                            || str_starts_with((string) $comp->tipo, 'nota_credito')
+                            || str_starts_with((string) $comp->tipo, 'ajuste_credito');
+                        if (! $esCredito) {
+                            $saldoComprobantesConRetencion += $saldo;
+                        }
                     }
                 }
             }
 
+            if ($totalRetenciones > 0 && ($saldoComprobantesConRetencion <= 0 || $totalRetenciones > $saldoComprobantesConRetencion + 0.01)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'retenciones' => 'Las retenciones deben aplicarse a comprobantes seleccionados y no pueden superar su saldo pendiente.',
+                ]);
+            }
+
             // Calcular cuánto crédito se necesita para cubrir lo que no cubren los ítems de pago
-            $saldoRestante = max(0, round($saldoComprobantesTotal - $totalItems, 2));
+            $saldoRestante = max(0, round($saldoComprobantesTotal - $totalItems - $totalRetenciones, 2));
             $creditoAUsar = min($saldoRestante, $creditoTotalDisponible);
 
             // $totalAplicar: todo lo que se imputa a facturas (efectivo + crédito)
-            // $total: solo el efectivo que sale (lo que se muestra en la OP y en CtaCte)
-            $totalAplicar = round($totalItems + $creditoAUsar, 2);
-            $total = round($totalItems, 2);
+            // OP.total y la cuenta corriente reflejan el total cancelado (efectivo + retenciones).
+            $totalAplicar = round($totalItems + $totalRetenciones + $creditoAUsar, 2);
+            $total = round($totalItems + $totalRetenciones, 2);
 
             // Crear aplicaciones para comprobantes
             // Si no hay efectivo ni crédito (compensación entre comprobantes), se aplican los saldos completos.
@@ -225,7 +250,7 @@ class ProveedorOrdenPagoStoreController extends Controller
             // Consumir créditos de OP y generar ítems de pago correspondientes
             $creditoConsumidoTotal = 0.0;
             $compensaciones = [];
-            $restantePorConsumir = $aplicadoTotal - $totalItems;
+            $restantePorConsumir = $aplicadoTotal - $totalItems - $totalRetenciones;
             if ($restantePorConsumir > 0.0001) {
                 foreach ($creditosDisponibles as $cred) {
                     if ($restantePorConsumir <= 0) {
@@ -277,6 +302,8 @@ class ProveedorOrdenPagoStoreController extends Controller
                 'medio' => count($itemsData) === 1 ? $itemsData[0]['medio'] : 'multiple',
                 'detalle' => [
                     'items' => $itemsData,
+                    'retenciones' => $retenciones->all(),
+                    'total_efectivo' => round($totalItems, 2),
                     'comprobante_ids' => $data['comprobante_ids'] ?? [],
                     'aplicaciones' => $aplicaciones,
                     'compensaciones' => $compensaciones,
@@ -321,12 +348,12 @@ class ProveedorOrdenPagoStoreController extends Controller
                 $opCredito->update(['detalle' => array_merge($opCredito->detalle, ['compensado_en' => $compensadoEn])]);
             }
 
-            // El movimiento de CtaCte refleja solo el efectivo nuevo; el crédito de OP ya impactó en su momento.
-            $totalEfectivo = collect($itemsData)
+            // La CtaCte refleja la cancelación del proveedor, incluyendo retenciones aplicadas.
+            $totalCancelado = collect($itemsData)
                 ->where('medio', '!=', 'pago_a_cuenta')
-                ->sum(fn ($i) => (float) $i['importe']);
+                ->sum(fn ($i) => (float) $i['importe']) + $totalRetenciones;
 
-            if ($totalEfectivo > 0) {
+            if ($totalCancelado > 0) {
                 CtaCteMovimiento::query()->create([
                     'empresa_id' => $empresaId,
                     'tercero_cuenta_id' => $cuenta->id,
@@ -334,7 +361,7 @@ class ProveedorOrdenPagoStoreController extends Controller
                     'tipo' => 'pago_proveedor',
                     'moneda' => $data['moneda'],
                     'cotizacion_ars' => $cotizacion['tasa_ars'],
-                    'importe_signed' => (-1 * $totalEfectivo),
+                    'importe_signed' => (-1 * $totalCancelado),
                     'referencia_tipo' => 'orden_pago',
                     'referencia_id' => $orden->id,
                     'observacion' => $data['observacion'] ?: 'Orden de pago '.$orden->id,
@@ -344,6 +371,7 @@ class ProveedorOrdenPagoStoreController extends Controller
             Log::info('OP proveedor store creada', [
                 'orden_pago_id' => $orden->id,
                 'total' => $total,
+                'retenciones' => $retenciones->all(),
                 'aplicaciones' => $aplicaciones,
                 'compensaciones' => $compensaciones,
             ]);

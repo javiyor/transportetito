@@ -121,7 +121,7 @@ class RepartidorController extends Controller
             'observacion_operador' => ['nullable', 'string', 'max:1000'],
             'firma_recibo' => ['nullable', 'string'],
             'email_contacto' => ['nullable', 'email', 'max:255'],
-            'forma_pago' => ['nullable', 'in:cuenta_corriente,efectivo,cheque,transferencia,varias'],
+            'forma_pago' => ['nullable', 'in:cuenta_corriente,efectivo,cheque,transferencia'],
             'importe_cobrado' => ['nullable', 'numeric', 'min:0'],
             'contrarreembolsos' => ['nullable', 'array'],
             'contrarreembolsos.*.pedido_id' => ['required', 'integer', 'exists:pedidos,id'],
@@ -186,7 +186,26 @@ class RepartidorController extends Controller
                 $item->entregaCuenta()->update(['email' => $data['email_contacto']]);
             }
 
-            $item->fill(array_filter($data, static fn ($value) => $value !== null))->save();
+            $item->fill(array_filter($data, static fn ($value) => $value !== null));
+            $medioCobro = match ($data['forma_pago'] ?? null) {
+                'efectivo' => 'efectivo',
+                'transferencia' => 'transferencia',
+                'cheque' => 'cheque',
+                default => null,
+            };
+            $importeCobrado = round((float) ($data['importe_cobrado'] ?? 0), 2);
+            $cobroValido = in_array($data['estado_entrega'], ['entregado', 'entregado_con_diferencia'], true)
+                && $medioCobro !== null
+                && $importeCobrado > 0;
+            $item->cobro_estado = $cobroValido ? 'cobrado' : 'no_cobrado';
+            $item->cobro_medio = $cobroValido ? $medioCobro : null;
+            $item->cobro_importe = $cobroValido ? $importeCobrado : null;
+            $item->cobro_moneda = $comprobante->moneda ?: 'ARS';
+            $item->cobro_destino = 'a_factura';
+            $item->cobro_detalle = $cobroValido ? ['forma_pago_repartidor' => $data['forma_pago']] : null;
+            $item->cobro_registrado_por_user_id = $cobroValido ? $request->user()->id : null;
+            $item->cobro_registrado_at = $cobroValido ? now() : null;
+            $item->save();
             $pedidos = $comprobante->pedidos->keyBy('id');
 
             foreach ($contrarreembolsosSeleccionados as $contraData) {

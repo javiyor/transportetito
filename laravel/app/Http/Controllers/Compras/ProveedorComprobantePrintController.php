@@ -19,16 +19,29 @@ class ProveedorComprobantePrintController extends Controller
 
         $ordenesPago = OrdenPago::query()
             ->where('empresa_id', $empresaId)
-            ->whereJsonContains('detalle->proveedor_comprobante_id', $comprobante->id)
+            ->where('estado', 'emitida')
             ->orderByDesc('fecha')
             ->get();
+        $ordenesPago = $ordenesPago->filter(fn (OrdenPago $orden) => collect($orden->detalle['aplicaciones'] ?? [])
+            ->contains(fn (array $aplicacion) => (int) ($aplicacion['proveedor_comprobante_id'] ?? 0) === (int) $comprobante->id))
+            ->map(function (OrdenPago $orden) use ($comprobante) {
+                $orden->setAttribute('importe_aplicado', round((float) collect($orden->detalle['aplicaciones'] ?? [])
+                    ->where('proveedor_comprobante_id', (int) $comprobante->id)
+                    ->sum('importe'), 2));
+
+                return $orden;
+            })
+            ->values();
+        $pagado = round((float) $ordenesPago->sum(fn (OrdenPago $orden) => collect($orden->detalle['aplicaciones'] ?? [])
+            ->where('proveedor_comprobante_id', (int) $comprobante->id)
+            ->sum('importe')), 2);
 
         return response()->view('compras.proveedores.comprobantes.print', [
             'comprobante' => $comprobante,
             'ordenesPago' => $ordenesPago,
             'empresa' => Empresa::query()->find($empresaId),
-            'pagado' => round((float) $ordenesPago->sum('total'), 2),
-            'saldo' => round((float) $comprobante->total - (float) $ordenesPago->sum('total'), 2),
+            'pagado' => $pagado,
+            'saldo' => round((float) $comprobante->total - $pagado, 2),
         ]);
     }
 }

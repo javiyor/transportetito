@@ -15,6 +15,7 @@ use App\Models\GastoOperativo;
 use App\Models\IngresoOperativo;
 use App\Models\OrdenPago;
 use App\Models\ProveedorComprobante;
+use App\Services\Contabilidad\ProveedorImpuestoCuentaResolver;
 use App\Models\Recibo;
 use Illuminate\Support\Facades\DB;
 
@@ -108,20 +109,20 @@ class ContabilizadorService
     public function contabilizarCompra(ProveedorComprobante $comprobante): AsientoContable
     {
         $empresa = $comprobante->empresa;
+        $impuestosResolver = app(ProveedorImpuestoCuentaResolver::class);
 
         // Preferir la cuenta específica del comprobante (por defecto del proveedor), con fallback a compras_default
         $cuentaCompras = $comprobante->cuentaContable ?: $empresa->getCuentaContable('compras_default');
         $cuentaIvaCredito = $empresa->getCuentaContable('iva_credito');
         $cuentaProveedores = $empresa->getCuentaContable('proveedores_default');
-        $pagoCuentaCombustible = round((float) ($comprobante->detalle['combustible']['pago_cuenta_combustible'] ?? 0), 2);
+        $detalle = $comprobante->detalle ?? [];
+        $combustible = $detalle['combustible'] ?? [];
+        $pagoCuentaCombustible = round((float) ($combustible['pago_cuenta_combustible'] ?? 0), 2);
         $cuentaCreditoCombustible = null;
         if ($pagoCuentaCombustible > 0) {
-            $cuentaCreditoCombustible = CuentaContable::query()
-                ->where('empresa_id', $empresa->id)
-                ->where('codigo', '1.03.003.005.003')
-                ->first();
+            $cuentaCreditoCombustible = $empresa->getCuentaContable('credito_combustible');
             if (! $cuentaCreditoCombustible) {
-                throw new \RuntimeException("No existe la cuenta 1.03.003.005.003 (Crédito por Impuesto a los Combustibles Líquidos) para la empresa {$empresa->id}.");
+                throw new \RuntimeException("No está configurada la cuenta para Crédito por Impuesto a los Combustibles Líquidos (empresa {$empresa->id}).");
             }
         }
 
@@ -131,7 +132,7 @@ class ContabilizadorService
             }
         }
 
-        return DB::transaction(function () use ($comprobante, $empresa, $cuentaCompras, $cuentaIvaCredito, $cuentaProveedores, $cuentaCreditoCombustible, $pagoCuentaCombustible) {
+        return DB::transaction(function () use ($comprobante, $empresa, $cuentaCompras, $cuentaIvaCredito, $cuentaProveedores, $cuentaCreditoCombustible, $pagoCuentaCombustible, $impuestosResolver, $detalle) {
             $asiento = AsientoContable::create([
                 'empresa_id' => $empresa->id,
                 'fecha' => $comprobante->fecha_emision,
@@ -146,16 +147,29 @@ class ContabilizadorService
             $subtotal = (float) ($comprobante->subtotal ?: 0);
             $ivaTotal = (float) ($comprobante->iva_total ?: 0);
             $tributosTotal = (float) ($comprobante->tributos_total ?: 0);
-
-            if ($pagoCuentaCombustible > 0) {
-                $otrosTributos = max(0, $tributosTotal - $pagoCuentaCombustible);
-                $comprasImporte = ($subtotal > 0 ? $subtotal : max($total - $ivaTotal - $tributosTotal, 0)) + $otrosTributos;
-            } else {
-                $comprasImporte = $subtotal > 0 ? $subtotal : $total;
+            $percepciones = array_values(array_filter(
+                $detalle['percepciones'] ?? [],
+                fn ($percepcion) => is_array($percepcion) && (float) ($percepcion['importe'] ?? 0) > 0,
+            ));
+            $percepcionesTotal = round(array_sum(array_map(fn ($percepcion) => (float) $percepcion['importe'], $percepciones)), 2);
+            $importeCompras = $subtotal > 0
+                ? round($subtotal, 2)
+                : round(max($total - $ivaTotal - $tributosTotal, 0), 2);
+            if (round($percepcionesTotal + $pagoCuentaCombustible, 2) > $tributosTotal + 0.01) {
+                throw new \RuntimeException("Los importes fiscales del comprobante de proveedor #{$comprobante->id} no son consistentes con su detalle.");
             }
-            $this->addLinea($asiento, $cuentaCompras, null, $comprasImporte, 0, 'Costo de compra');
+            $otrosTributos = round($tributosTotal - $percepcionesTotal - $pagoCuentaCombustible, 2);
+            if (abs($otrosTributos) > 0.01) {
+                throw new \RuntimeException("El comprobante de proveedor #{$comprobante->id} contiene tributos sin concepto contable detallado.");
+            }
+
+            $this->addLinea($asiento, $cuentaCompras, null, $importeCompras, 0, 'Costo de compra');
             if ($ivaTotal > 0) {
                 $this->addLinea($asiento, $cuentaIvaCredito, null, $ivaTotal, 0, 'IVA Credito Fiscal');
+            }
+            foreach ($percepciones as $percepcion) {
+                $cuentaPercepcion = $impuestosResolver->resolverPercepcion($empresa, (string) ($percepcion['concepto'] ?? ''));
+                $this->addLinea($asiento, $cuentaPercepcion, null, (float) $percepcion['importe'], 0, 'Percepción '.($percepcion['concepto'] ?? ''));
             }
             if ($pagoCuentaCombustible > 0) {
                 $this->addLinea(
@@ -168,6 +182,12 @@ class ContabilizadorService
                 );
             }
             $this->addLinea($asiento, $cuentaProveedores, $comprobante->cuenta, 0, $total, 'Proveedor');
+
+            $debe = (float) AsientoLinea::query()->where('asiento_id', $asiento->id)->sum('debe');
+            $haber = (float) AsientoLinea::query()->where('asiento_id', $asiento->id)->sum('haber');
+            if (round($debe - $haber, 2) !== 0.0) {
+                throw new \RuntimeException("El asiento de compra #{$comprobante->id} queda desbalanceado: debe {$debe}, haber {$haber}.");
+            }
 
             return $asiento;
         });
@@ -629,9 +649,12 @@ class ContabilizadorService
 
         $itemsEfectivos = collect($ordenPago->detalle['items'] ?? [])
             ->where('medio', '!=', 'pago_a_cuenta');
+        $retenciones = collect($ordenPago->detalle['retenciones'] ?? [])
+            ->filter(fn ($retencion) => is_array($retencion) && (float) ($retencion['importe'] ?? 0) > 0)
+            ->values();
 
-        // Si la OP solo consume créditos de OP previos, no hay salida de efectivo nueva.
-        if ($itemsEfectivos->isEmpty()) {
+        // Si la OP solo consume créditos anteriores, no hay movimiento contable nuevo.
+        if ($itemsEfectivos->isEmpty() && $retenciones->isEmpty()) {
             return null;
         }
 
@@ -639,7 +662,16 @@ class ContabilizadorService
             throw new \RuntimeException("Cuenta contable no configurada para proveedores_default (empresa {$empresa->id}).");
         }
 
-        return DB::transaction(function () use ($ordenPago, $empresa, $cuentaProveedores, $itemsEfectivos) {
+        return DB::transaction(function () use ($ordenPago, $empresa, $cuentaProveedores, $itemsEfectivos, $retenciones) {
+            $existente = AsientoContable::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('referencia_tipo', 'orden_pago')
+                ->where('referencia_id', $ordenPago->id)
+                ->first();
+            if ($existente) {
+                return $existente;
+            }
+
             $asiento = AsientoContable::create([
                 'empresa_id' => $empresa->id,
                 'fecha' => $ordenPago->fecha,
@@ -703,6 +735,22 @@ class ContabilizadorService
 
                 $this->addLinea($asiento, $cuentaProveedores, $ordenPago->cuenta, $importe, 0, 'Cancelacion deuda proveedor');
                 $this->addLinea($asiento, $cuentaMedio, null, 0, $importe, in_array($medio, ['cheque_propio', 'echeq'], true) ? 'Cheque propio emitido (pendiente de débito bancario)' : 'Pago via '.$medio);
+            }
+
+            $totalRetenciones = 0.0;
+            $impuestosResolver = app(ProveedorImpuestoCuentaResolver::class);
+            foreach ($retenciones as $retencion) {
+                $importe = round((float) $retencion['importe'], 2);
+                $cuentaRetencion = $impuestosResolver->resolverRetencionProveedor($empresa, (string) ($retencion['concepto'] ?? ''));
+                $this->addLinea($asiento, $cuentaProveedores, $ordenPago->cuenta, $importe, 0, 'Cancelación de deuda por retención');
+                $this->addLinea($asiento, $cuentaRetencion, null, 0, $importe, 'Retención '.($retencion['concepto'] ?? ''));
+                $totalRetenciones += $importe;
+            }
+
+            $debe = (float) AsientoLinea::query()->where('asiento_id', $asiento->id)->sum('debe');
+            $haber = (float) AsientoLinea::query()->where('asiento_id', $asiento->id)->sum('haber');
+            if (round($debe - $haber, 2) !== 0.0) {
+                throw new \RuntimeException("El asiento de orden de pago #{$ordenPago->id} queda desbalanceado: debe {$debe}, haber {$haber} (retenciones {$totalRetenciones}).");
             }
 
             return $asiento;

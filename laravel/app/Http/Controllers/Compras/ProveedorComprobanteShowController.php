@@ -20,12 +20,24 @@ class ProveedorComprobanteShowController extends Controller
 
         $ordenesPago = OrdenPago::query()
             ->where('empresa_id', $empresaId)
-            ->whereJsonContains('detalle->proveedor_comprobante_id', $comprobante->id)
+            ->where('estado', 'emitida')
             ->orderByDesc('fecha')
             ->orderByDesc('id')
             ->get();
 
-        $pagado = round((float) $ordenesPago->sum('total'), 2);
+        $pagado = round((float) $ordenesPago->sum(fn (OrdenPago $orden) => collect($orden->detalle['aplicaciones'] ?? [])
+            ->where('proveedor_comprobante_id', (int) $comprobante->id)
+            ->sum('importe')), 2);
+        $ordenesPago = $ordenesPago->filter(fn (OrdenPago $orden) => collect($orden->detalle['aplicaciones'] ?? [])
+            ->contains(fn (array $aplicacion) => (int) ($aplicacion['proveedor_comprobante_id'] ?? 0) === (int) $comprobante->id))
+            ->map(function (OrdenPago $orden) use ($comprobante) {
+                $orden->setAttribute('importe_aplicado', round((float) collect($orden->detalle['aplicaciones'] ?? [])
+                    ->where('proveedor_comprobante_id', (int) $comprobante->id)
+                    ->sum('importe'), 2));
+
+                return $orden;
+            })
+            ->values();
 
         return Inertia::render('Compras/Proveedores/Comprobantes/Show', [
             'comprobante' => $comprobante,

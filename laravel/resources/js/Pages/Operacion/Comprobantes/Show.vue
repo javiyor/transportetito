@@ -2,13 +2,13 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { nextTick, onMounted, ref } from 'vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import BackLink from '@/Components/BackLink.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { formatFecha } from '@/Utils/format.js';
 
 const props = defineProps({
     comprobante: Object,
+    returnTo: String,
     arcaMotivo: String,
     cuentas: Array,
     creditSummary: Object,
@@ -139,7 +139,7 @@ onMounted(async () => {
                     </div>
                     <PrimaryButton v-if="['nota_credito_interna', 'nota_debito_interna'].includes(comprobante.tipo) && !comprobante.arca_cae && comprobante.comprobante_origen?.arca_tipo_cbte" :disabled="autorizarForm.processing" @click="autorizarArca">Autorizar ARCA</PrimaryButton>
                     <PrimaryButton v-if="comprobante.estado === 'emitida' && !comprobante.arca_cae" @click="anular">Anular</PrimaryButton>
-                    <BackLink><SecondaryButton>Volver</SecondaryButton></BackLink>
+                    <Link :href="returnTo || route('operacion.comprobantes.index')"><SecondaryButton>Volver</SecondaryButton></Link>
                 </div>
             </div>
         </template>
@@ -275,7 +275,10 @@ onMounted(async () => {
                 <p class="mt-1 text-sm text-gray-600">Genera una nota de debito fiscal vinculada a esta factura.</p>
                 <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <input v-model="notaDebitoForm.motivo" type="text" class="block w-full border-gray-300 rounded-md shadow-sm text-sm sm:col-span-2" placeholder="Motivo" />
-                    <input v-model="notaDebitoForm.importe" type="number" min="0.01" step="0.01" class="block w-full border-gray-300 rounded-md shadow-sm text-sm" placeholder="Importe" />
+                    <div>
+                        <label class="mb-1 block text-xs text-gray-600">Importe total (IVA incluido)</label>
+                        <input v-model="notaDebitoForm.importe" type="number" min="0.01" step="0.01" class="block w-full border-gray-300 rounded-md shadow-sm text-sm" placeholder="Importe total" />
+                    </div>
                 </div>
                 <div class="mt-4 flex flex-col sm:flex-row gap-3">
                     <PrimaryButton :disabled="notaDebitoForm.processing || !notaDebitoForm.motivo || !notaDebitoForm.importe" @click="generarNotaDebito">Generar ND</PrimaryButton>

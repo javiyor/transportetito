@@ -26,18 +26,40 @@ class HojaRutaCerrarController extends Controller
             'confirm' => ['required', 'boolean'],
         ]);
 
-        if ($hoja->estado === 'cerrada') {
-            return back();
-        }
-
+        $yaCerrada = $hoja->estado === 'cerrada';
         $empresa = Empresa::query()->findOrFail($hoja->empresa_id);
+        $preRecibosGenerados = 0;
 
-        DB::transaction(function () use ($request, $hoja, $empresa, $tipoCambioResolver) {
+        DB::transaction(function () use ($request, $hoja, $empresa, $tipoCambioResolver, $yaCerrada, &$preRecibosGenerados) {
             $items = $hoja->items()->with('comprobante')->get();
 
             $grouped = [];
             foreach ($items as $item) {
-                if ($item->estado_entrega !== 'entregado') {
+                // Compatibilidad con entregas guardadas antes de sincronizar los campos
+                // que consume el generador de pre-recibos.
+                if (($item->cobro_estado === 'no_cobrado' || ! $item->cobro_estado)
+                    && (float) $item->importe_cobrado > 0) {
+                    $medio = match ($item->forma_pago) {
+                        'efectivo' => 'efectivo',
+                        'transferencia' => 'transferencia',
+                        'cheque' => 'cheque',
+                        default => null,
+                    };
+                    if ($medio) {
+                        $item->update([
+                            'cobro_estado' => 'cobrado',
+                            'cobro_medio' => $medio,
+                            'cobro_importe' => round((float) $item->importe_cobrado, 2),
+                            'cobro_moneda' => $item->comprobante?->moneda ?: 'ARS',
+                            'cobro_destino' => 'a_factura',
+                            'cobro_detalle' => ['forma_pago_repartidor' => $item->forma_pago],
+                            'cobro_registrado_por_user_id' => $request->user()->id,
+                            'cobro_registrado_at' => now(),
+                        ]);
+                    }
+                }
+
+                if (! in_array($item->estado_entrega, ['entregado', 'entregado_con_diferencia'], true)) {
                     continue;
                 }
                 if ($item->cobro_estado === 'no_cobrado' || ! $item->cobro_importe || ! $item->cobro_medio) {
@@ -50,6 +72,15 @@ class HojaRutaCerrarController extends Controller
             }
 
             foreach ($grouped as $cuentaId => $cuentaItems) {
+                $preReciboExistente = PreRecibo::query()
+                    ->where('hoja_ruta_id', $hoja->id)
+                    ->where('tercero_cuenta_id', (int) $cuentaId)
+                    ->where('sentido', 'cobro')
+                    ->first();
+                if ($preReciboExistente) {
+                    continue;
+                }
+
                 $moneda = (string) ($cuentaItems[0]->cobro_moneda ?: $cuentaItems[0]->comprobante->moneda);
                 $cotizacion = $tipoCambioResolver->resolver($empresa, $moneda, $hoja->fecha->toDateString());
 
@@ -106,17 +137,24 @@ class HojaRutaCerrarController extends Controller
                 }
 
                 $pre->update(['total' => $total]);
+                $preRecibosGenerados++;
 
             }
 
-            $hoja->update(['estado' => 'cerrada']);
+            if (! $yaCerrada) {
+                $hoja->update(['estado' => 'cerrada']);
+            }
         });
 
         // Send notifications after closing (best-effort, outside transaction)
-        $this->enviarNotificaciones($hoja, $empresa);
+        if (! $yaCerrada) {
+            $this->enviarNotificaciones($hoja, $empresa);
+        }
 
         return redirect()->route('operacion.repartos.hojas.show', $hoja)
-            ->with('success', 'Hoja de ruta cerrada.');
+            ->with('success', $yaCerrada
+                ? ($preRecibosGenerados > 0 ? 'Se generaron los pre-recibos faltantes de la hoja.' : 'No hay pre-recibos pendientes de generar.')
+                : 'Hoja de ruta cerrada.');
     }
 
     private function enviarNotificaciones(HojaRuta $hoja, Empresa $empresa): array

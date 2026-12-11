@@ -5,6 +5,7 @@ namespace App\Services\Arca;
 use App\Models\Comprobante;
 use App\Models\Deposito;
 use App\Models\Empresa;
+use App\Services\Facturacion\NotaFiscalImportes;
 use App\Services\Moneda\MonedaAfipMapper;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
@@ -123,23 +124,45 @@ class WsfeClient
         $detalleFacturacion = (array) ($comprobante->detalle_facturacion ?? []);
         $calculo = (array) (($detalleFacturacion['calculo'] ?? []) ?: []);
         $esNotaCredito = (string) $comprobante->tipo === 'nota_credito_interna';
-        $comprobanteOrigen = $esNotaCredito || (string) $comprobante->tipo === 'nota_debito_interna'
+        $esNotaDebito = (string) $comprobante->tipo === 'nota_debito_interna';
+        $comprobanteOrigen = $esNotaCredito || $esNotaDebito
             ? $comprobante->comprobanteOrigen()->first()
             : null;
         $importeTotal = abs((float) $comprobante->total);
         $subtotalGravado = abs((float) ($calculo['subtotal_gravado'] ?? 0));
         $importeIva = abs((float) ($calculo['iva'] ?? 0));
         $importeTributos = 0.0;
-        $subtotalOrigen = $subtotalGravado;
-        $ivaOrigen = $importeIva;
-        $tributosOrigen = abs((float) ($calculo['tributos_total'] ?? 0));
-        $totalOrigen = abs((float) ($calculo['total'] ?? $comprobanteOrigen?->total ?? 0));
-        $prorratearNotaCredito = $esNotaCredito && $subtotalOrigen > 0 && $totalOrigen > 0;
         $ivaPctExplicito = array_key_exists('iva_pct', $calculo);
         $ivaPct = $ivaPctExplicito ? (float) $calculo['iva_pct'] : null;
         if ($ivaPct !== null && $ivaPct > 0 && $ivaPct <= 1) {
             $ivaPct *= 100;
         }
+
+        $subtotalOrigen = $subtotalGravado;
+        $ivaOrigen = $importeIva;
+        $tributosOrigen = abs((float) ($calculo['tributos_total'] ?? 0));
+        $totalOrigen = abs((float) ($calculo['total'] ?? $comprobanteOrigen?->total ?? 0));
+        $prorratearNotaCredito = $esNotaCredito && $subtotalOrigen > 0 && $totalOrigen > 0;
+
+        if ($esNotaDebito
+            && $comprobanteOrigen
+            && (bool) ($detalleFacturacion['nota_fiscal_desglose_v1'] ?? false)) {
+            $importesNota = app(NotaFiscalImportes::class)
+                ->desdeComprobanteOrigen($comprobanteOrigen, $importeTotal);
+            $subtotalGravado = $importesNota['subtotal'];
+            $importeIva = $importesNota['iva'];
+            $importeTributos = $importesNota['tributos'];
+            $ivaPct = $importesNota['iva_pct'];
+            $ivaPctExplicito = true;
+        }
+
+        if ($prorratearNotaCredito) {
+            $factorNotaCredito = $importeTotal / $totalOrigen;
+            $importeIva = round($ivaOrigen * $factorNotaCredito, 2);
+            $importeTributos = round($tributosOrigen * $factorNotaCredito, 2);
+            $subtotalGravado = round($importeTotal - $importeIva - $importeTributos, 2);
+        }
+
         if ($subtotalGravado <= 0 && $importeTotal > 0) {
             $subtotalGravado = $ivaPctExplicito
                 ? $importeTotal
@@ -150,14 +173,6 @@ class WsfeClient
         }
         if ($ivaPct === null) {
             $ivaPct = $subtotalGravado > 0 ? round(($importeIva / $subtotalGravado) * 100, 2) : 0.0;
-        }
-
-        if ($prorratearNotaCredito) {
-            $factorNotaCredito = $importeTotal / $totalOrigen;
-            $importeIva = round($ivaOrigen * $factorNotaCredito, 2);
-            $importeTributos = round($tributosOrigen * $factorNotaCredito, 2);
-            // La NC lleva importes proporcionales al importe autorizado y debe cuadrar con ImpTotal.
-            $subtotalGravado = round($importeTotal - $importeIva - $importeTributos, 2);
         }
 
         $importeNeto = $subtotalGravado;

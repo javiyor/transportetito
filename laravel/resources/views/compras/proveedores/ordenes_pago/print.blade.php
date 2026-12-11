@@ -97,5 +97,21 @@
             </tr>
         </tfoot>
     </table>
+
+    @if(!empty($ordenPago->detalle['retenciones']))
+        <h2 style="font-size: 16px; margin-bottom: 10px;">Retenciones aplicadas</h2>
+        <table>
+            <thead><tr><th>Concepto</th><th class="text-right">Importe</th><th>Moneda</th></tr></thead>
+            <tbody>
+                @foreach($ordenPago->detalle['retenciones'] as $retencion)
+                    <tr>
+                        <td>{{ ucfirst(str_replace('_', ' ', $retencion['concepto'] ?? '')) }}</td>
+                        <td class="text-right font-mono">{{ number_format((float) ($retencion['importe'] ?? 0), 2, ',', '.') }}</td>
+                        <td>{{ $ordenPago->moneda }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 </body>
 </html>

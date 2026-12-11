@@ -149,7 +149,7 @@ const fiscalSummary = (target) => computed(() => {
     if (esFacturaC(target.tipo)) {
         const total = Number(target.total_manual || 0);
         return {
-            subtotal: (total - tributos + retenciones).toFixed(2),
+            subtotal: (total - tributos).toFixed(2),
             iva: '0.00',
             tributos: tributos.toFixed(2),
             retenciones: retenciones.toFixed(2),
@@ -173,8 +173,8 @@ const fiscalSummary = (target) => computed(() => {
     }
     if (impuestosCombustible > 0) subtotal += restoImpuestosCombustible;
     const total = ivaDesglosado
-        ? subtotal + iva + tributos - retenciones
-        : subtotal + tributos - retenciones;
+        ? subtotal + iva + tributos
+        : subtotal + tributos;
     return {
         subtotal: subtotal.toFixed(2),
         iva: iva.toFixed(2),
@@ -564,7 +564,7 @@ const submitDelete = () => {
                         <div class="mt-1 space-y-1"><div v-for="(item, index) in form.percepciones" :key="index" class="grid grid-cols-12 gap-1 items-center"><select v-model="item.concepto" class="col-span-6 block w-full border-gray-300 rounded-md shadow-sm text-xs py-1"><option value="">(concepto)</option><option v-for="c in (catalogosImpuestos?.percepciones || catalogos?.percepciones || [])" :key="c.value" :value="c.label">{{ c.label }}</option></select><TextInput v-model="item.importe" type="number" min="0" step="0.01" class="col-span-4 block w-full text-xs !py-1" placeholder="Importe" /><button type="button" class="col-span-2 text-xs text-red-600 font-bold text-left" @click="removeAt(form.percepciones, index)">X</button></div></div>
                     </div>
                     <div class="sm:col-span-2 rounded-lg border border-gray-200 p-2">
-                        <div class="flex items-center justify-between gap-2 mb-1"><h4 class="text-xs font-semibold text-gray-900">Retenciones</h4><SecondaryButton type="button" class="!text-xs !px-2 !py-1" @click="addRetencion(form)">+ Fila</SecondaryButton></div>
+                        <div class="flex items-center justify-between gap-2 mb-1"><div><h4 class="text-xs font-semibold text-gray-900">Retenciones informativas</h4><p class="text-[11px] text-gray-500">No descuentan el saldo de la factura; se aplican al emitir la orden de pago.</p></div><SecondaryButton type="button" class="!text-xs !px-2 !py-1" @click="addRetencion(form)">+ Fila</SecondaryButton></div>
                         <div class="grid grid-cols-12 gap-1 text-xs font-medium text-gray-500 uppercase"><div class="col-span-6">Concepto</div><div class="col-span-4">Importe</div><div></div></div>
                         <div class="mt-1 space-y-1"><div v-for="(item, index) in form.retenciones" :key="index" class="grid grid-cols-12 gap-1 items-center"><select v-model="item.concepto" class="col-span-6 block w-full border-gray-300 rounded-md shadow-sm text-xs py-1"><option value="">(concepto)</option><option v-for="c in (catalogosImpuestos?.retenciones || catalogos?.retenciones || [])" :key="c.value" :value="c.label">{{ c.label }}</option></select><TextInput v-model="item.importe" type="number" min="0" step="0.01" class="col-span-4 block w-full text-xs !py-1" placeholder="Importe" /><button type="button" class="col-span-2 text-xs text-red-600 font-bold text-left" @click="removeAt(form.retenciones, index)">X</button></div></div>
                     </div>
@@ -744,7 +744,7 @@ const submitDelete = () => {
                                 <div class="mt-1 space-y-1"><div v-for="(item, index) in editComprobanteForm.percepciones" :key="index" class="grid grid-cols-12 gap-1 items-center"><select v-model="item.concepto" class="col-span-6 block w-full border-gray-300 rounded-md shadow-sm text-xs py-1"><option value="">(concepto)</option><option v-for="c in (catalogosImpuestos?.percepciones || catalogos?.percepciones || [])" :key="c.value" :value="c.label">{{ c.label }}</option></select><TextInput v-model="item.importe" type="number" min="0" step="0.01" class="col-span-4 block w-full text-xs !py-1" placeholder="Importe" /><button type="button" class="col-span-2 text-xs text-red-600 font-bold text-left" @click="removeAt(editComprobanteForm.percepciones, index)">X</button></div></div>
                             </div>
                             <div class="rounded-lg border border-gray-200 p-2">
-                                <div class="flex items-center justify-between gap-2 mb-1"><h4 class="text-xs font-semibold text-gray-900">Retenciones</h4><SecondaryButton type="button" class="!text-xs !px-2 !py-1" @click="addRetencion(editComprobanteForm)">+ Fila</SecondaryButton></div>
+                                <div class="flex items-center justify-between gap-2 mb-1"><div><h4 class="text-xs font-semibold text-gray-900">Retenciones informativas</h4><p class="text-[11px] text-gray-500">No descuentan el saldo de la factura; se aplican al emitir la orden de pago.</p></div><SecondaryButton type="button" class="!text-xs !px-2 !py-1" @click="addRetencion(editComprobanteForm)">+ Fila</SecondaryButton></div>
                                 <div class="grid grid-cols-12 gap-1 text-xs font-medium text-gray-500 uppercase"><div class="col-span-6">Concepto</div><div class="col-span-4">Importe</div><div></div></div>
                                 <div class="mt-1 space-y-1"><div v-for="(item, index) in editComprobanteForm.retenciones" :key="index" class="grid grid-cols-12 gap-1 items-center"><select v-model="item.concepto" class="col-span-6 block w-full border-gray-300 rounded-md shadow-sm text-xs py-1"><option value="">(concepto)</option><option v-for="c in (catalogosImpuestos?.retenciones || catalogos?.retenciones || [])" :key="c.value" :value="c.label">{{ c.label }}</option></select><TextInput v-model="item.importe" type="number" min="0" step="0.01" class="col-span-4 block w-full text-xs !py-1" placeholder="Importe" /><button type="button" class="col-span-2 text-xs text-red-600 font-bold text-left" @click="removeAt(editComprobanteForm.retenciones, index)">X</button></div></div>
                             </div>

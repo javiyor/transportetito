@@ -414,6 +414,7 @@ const translateLabel = (label) => {
                             <div class="flex flex-col items-end gap-1">
                                 <a :href="route('operacion.comprobantes.print', c.id)" target="_blank" class="text-sm text-indigo-600 hover:text-indigo-800">Ver</a>
                                 <button v-if="c.manual_editable" type="button" class="text-xs text-indigo-700 hover:text-indigo-900" @click="abrirEdicionManual(c)">Editar comprobante</button>
+                                <Link v-if="page.props.tt?.roles?.includes('admin') && c.asiento_contable_id && String(c.empresa_id) === String(page.props.tt?.currentEmpresa?.id)" :href="route('finanzas.libro-diario', { asiento_id: c.asiento_contable_id })" class="text-xs text-emerald-700 hover:text-emerald-900">Modificar asiento</Link>
                                 <button
                                     v-if="c.email_facturacion && c.puede_enviar_email"
                                     type="button"
@@ -550,6 +551,7 @@ const translateLabel = (label) => {
                                 <td class="px-1 py-1 text-right whitespace-nowrap">
                                     <div class="flex justify-end gap-1">
                                         <button v-if="c.manual_editable" type="button" class="text-indigo-700 hover:text-indigo-900" @click.stop="abrirEdicionManual(c)">Editar</button>
+                                        <Link v-if="page.props.tt?.roles?.includes('admin') && c.asiento_contable_id && String(c.empresa_id) === String(page.props.tt?.currentEmpresa?.id)" :href="route('finanzas.libro-diario', { asiento_id: c.asiento_contable_id })" class="text-emerald-700 hover:text-emerald-900" @click.stop>Asiento</Link>
                                         <button
                                             v-if="c.email_facturacion && c.puede_enviar_email"
                                             type="button"

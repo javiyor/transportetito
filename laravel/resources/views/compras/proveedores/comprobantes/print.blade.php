@@ -30,10 +30,10 @@
 
     <h3>Ordenes de pago aplicadas</h3>
     <table>
-        <thead><tr><th>Fecha</th><th>Medio</th><th>Total</th><th>Obs.</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Medio</th><th>Aplicado a este comprobante</th><th>Obs.</th></tr></thead>
         <tbody>
             @foreach($ordenesPago as $o)
-                <tr><td>{{ optional($o->fecha)->format('Y-m-d') }}</td><td>{{ $o->medio ?? '-' }}</td><td>{{ $o->moneda }} {{ number_format((float) $o->total, 2, ',', '.') }}</td><td>{{ $o->observacion ?? '-' }}</td></tr>
+                <tr><td>{{ optional($o->fecha)->format('Y-m-d') }}</td><td>{{ $o->medio ?? '-' }}</td><td>{{ $o->moneda }} {{ number_format((float) $o->importe_aplicado, 2, ',', '.') }}</td><td>{{ $o->observacion ?? '-' }}</td></tr>
             @endforeach
         </tbody>
     </table>

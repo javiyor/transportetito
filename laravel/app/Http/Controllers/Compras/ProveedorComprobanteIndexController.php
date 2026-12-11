@@ -174,11 +174,11 @@ class ProveedorComprobanteIndexController extends Controller
             $netoNoGravado = 0.0;
             $opExentas = 0.0;
             $total = round((float) ($data['total_manual'] ?? 0), 2);
-            $subtotal = round($total - $tributos + $retencionesTotal, 2);
+            $subtotal = round($total - $tributos, 2);
         } else {
             $total = $ivaDesglosado
-                ? round($subtotal + $ivaTotal + $tributos - $retencionesTotal, 2)
-                : round($subtotal + $tributos - $retencionesTotal, 2);
+                ? round($subtotal + $ivaTotal + $tributos, 2)
+                : round($subtotal + $tributos, 2);
         }
 
         return [

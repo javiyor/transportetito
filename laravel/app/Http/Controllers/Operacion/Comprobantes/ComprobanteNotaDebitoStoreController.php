@@ -6,13 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
+use App\Services\Facturacion\NotaFiscalImportes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ComprobanteNotaDebitoStoreController extends Controller
 {
-    public function __invoke(Request $request, Comprobante $comprobante): RedirectResponse
+    public function __invoke(Request $request, Comprobante $comprobante, NotaFiscalImportes $notaFiscalImportes): RedirectResponse
     {
         abort_unless((int) $comprobante->empresa_id === (int) ($request->user()->current_empresa_id ?: 0), 404);
 
@@ -25,8 +26,18 @@ class ComprobanteNotaDebitoStoreController extends Controller
             'importe' => ['required', 'numeric', 'gt:0'],
         ]);
 
-        $nota = DB::transaction(function () use ($request, $comprobante, $data) {
+        $nota = DB::transaction(function () use ($request, $comprobante, $data, $notaFiscalImportes) {
             $detalle = $comprobante->detalle_facturacion ?: [];
+            $total = round((float) $data['importe'], 2);
+            $importes = $notaFiscalImportes->desdeComprobanteOrigen($comprobante, $total);
+            $calculo = (array) ($detalle['calculo'] ?? []);
+            $calculo['subtotal_gravado'] = $importes['subtotal'];
+            $calculo['iva'] = $importes['iva'];
+            $calculo['tributos_total'] = $importes['tributos'];
+            $calculo['total'] = $importes['total'];
+            $calculo['iva_pct'] = $importes['iva_pct'];
+            $detalle['calculo'] = $calculo;
+            $detalle['nota_fiscal_desglose_v1'] = true;
             $detalle['nota_debito_de'] = $comprobante->id;
             $detalle['motivo_nota_debito'] = $data['motivo'];
 
@@ -38,7 +49,10 @@ class ComprobanteNotaDebitoStoreController extends Controller
                 'tipo' => 'nota_debito_interna',
                 'estado' => 'emitida',
                 'moneda' => $comprobante->moneda,
-                'total' => (float) $data['importe'],
+                'subtotal' => $importes['subtotal'],
+                'iva_total' => $importes['iva'],
+                'tributos_total' => $importes['tributos'],
+                'total' => $total,
                 'fecha_emision' => now()->toDateString(),
                 'comprobante_origen_id' => $comprobante->id,
                 'motivo' => $data['motivo'],

@@ -236,6 +236,7 @@ Route::middleware([
         Route::delete('/empleados/{empleado}', [EmpleadoAdminController::class, 'destroy'])->name('empleados.destroy');
 
         Route::get('/plan-cuentas', [PlanDeCuentasController::class, 'index'])->name('plan-cuentas.index');
+        Route::put('/plan-cuentas/configuracion-impuestos', [PlanDeCuentasController::class, 'updateConfiguracionImpuestos'])->name('plan-cuentas.configuracion-impuestos');
         Route::post('/plan-cuentas', [PlanDeCuentasController::class, 'store'])->name('plan-cuentas.store');
         Route::put('/plan-cuentas/{cuentaContable}', [PlanDeCuentasController::class, 'update'])->name('plan-cuentas.update');
         Route::delete('/plan-cuentas/{cuentaContable}', [PlanDeCuentasController::class, 'destroy'])->name('plan-cuentas.destroy');

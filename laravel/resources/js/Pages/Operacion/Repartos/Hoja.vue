@@ -33,6 +33,10 @@ const hojaResumen = computed(() => page.props.tt?.flash?.hoja_resumen || page.pr
 const closeForm = useForm({ confirm: true });
 
 const cerrar = () => {
+    const mensaje = props.hoja.estado === 'cerrada'
+        ? 'Se buscarán cobranzas de esta hoja que todavía no tengan pre-recibo. Los pre-recibos existentes no se duplicarán. ¿Continuar?'
+        : '¿Cerrar la hoja de ruta y generar los pre-recibos de las cobranzas?';
+    if (!confirm(mensaje)) return;
     closeForm.post(route('operacion.repartos.hojas.cerrar', props.hoja.id));
 };
 
@@ -218,7 +222,9 @@ const formaPagoLabel = (item) => ({
                     <a :href="route('operacion.repartos.hojas.print', hoja.id)" target="_blank" rel="noopener" class="inline-flex">
                         <SecondaryButton class="!px-2 !py-1 !text-xs">Imprimir</SecondaryButton>
                     </a>
-                    <PrimaryButton v-if="hoja.estado !== 'cerrada'" class="!px-2 !py-1 !text-xs" :disabled="closeForm.processing" @click.prevent="cerrar">Cerrar hoja</PrimaryButton>
+                    <PrimaryButton class="!px-2 !py-1 !text-xs" :disabled="closeForm.processing" @click.prevent="cerrar">
+                        {{ closeForm.processing ? 'Procesando...' : (hoja.estado !== 'cerrada' ? 'Cerrar hoja' : 'Generar pre-recibos faltantes') }}
+                    </PrimaryButton>
                 </div>
             </div>
         </template>
@@ -383,7 +389,6 @@ const formaPagoLabel = (item) => ({
                             <option value="transferencia">Transferencia</option>
                             <option value="cheque">Cheque</option>
                             <option value="cuenta_corriente">Cuenta corriente</option>
-                            <option value="varias">Varias</option>
                         </select>
                     </div>
                     <div v-if="deliveryForm.estado_entrega === 'entregado' || deliveryForm.estado_entrega === 'entregado_con_diferencia'">

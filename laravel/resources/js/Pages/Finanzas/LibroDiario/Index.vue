@@ -7,12 +7,13 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 const props = defineProps({
     asientos: Object,
     cuentasContables: Array,
     bancos: Array,
+    editAsientoId: Number,
     filtros: Object,
     totales: Object,
 });
@@ -101,6 +102,12 @@ const submitEdit = () => {
         onSuccess: () => { showEdit.value = false; asientoEdit.value = null; },
     });
 };
+
+onMounted(() => {
+    const asientoId = Number(props.editAsientoId || 0);
+    const asiento = (props.asientos.data || []).find((item) => Number(item.id) === asientoId);
+    if (asiento && ['manual', 'comprobante'].includes(asiento.referencia_tipo)) openEdit(asiento);
+});
 
 const destroyAsiento = (asiento) => {
     if (!confirm('¿Eliminar el asiento #' + asiento.id + '?')) return;
@@ -333,9 +340,9 @@ const fmtDesc = (d) => {
                                 <td class="px-4 py-2 text-sm text-center">
                                     <div class="flex items-center justify-center gap-2">
                                         <span class="text-gray-400 cursor-pointer" @click.stop="toggle(asiento.id)">{{ expanded.has(asiento.id) ? '▲' : '▼' }}</span>
-                                        <template v-if="asiento.referencia_tipo === 'manual'">
-                                            <button type="button" class="text-xs text-indigo-600 hover:text-indigo-800" @click.stop="openEdit(asiento)">Editar</button>
-                                            <button type="button" class="text-xs text-red-600 hover:text-red-800" @click.stop="destroyAsiento(asiento)">Eliminar</button>
+                                        <template v-if="['manual', 'comprobante'].includes(asiento.referencia_tipo)">
+                                            <button type="button" class="text-xs text-indigo-600 hover:text-indigo-800" @click.stop="openEdit(asiento)">{{ asiento.referencia_tipo === 'manual' ? 'Editar' : 'Modificar asiento' }}</button>
+                                            <button v-if="asiento.referencia_tipo === 'manual'" type="button" class="text-xs text-red-600 hover:text-red-800" @click.stop="destroyAsiento(asiento)">Eliminar</button>
                                         </template>
                                         <template v-if="asiento.referencia_tipo === 'proveedor_comprobante'">
                                             <Link class="text-xs text-indigo-600 hover:text-indigo-800" :href="route('compras.proveedores.comprobantes.index', { edit: asiento.referencia_id })" @click.stop>Editar compra</Link>

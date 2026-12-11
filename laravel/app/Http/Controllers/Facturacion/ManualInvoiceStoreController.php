@@ -9,6 +9,7 @@ use App\Models\CtaCteMovimiento;
 use App\Models\Empresa;
 use App\Models\TerceroCuenta;
 use App\Services\Contabilidad\ContabilizadorService;
+use App\Services\Facturacion\NotaFiscalImportes;
 use App\Services\Moneda\TipoCambioResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -152,6 +153,27 @@ class ManualInvoiceStoreController extends Controller
                     'arca_tipo_cbte' => 'El tipo seleccionado requiere un CAE o no es compatible con autorización automática en ARCA.',
                 ]);
             }
+        }
+
+        if (($tipoArca['tipo'] ?? null) === 'nota_debito_a') {
+            $totalNota = round((float) $data['total'], 2);
+            $subtotalNota = isset($data['subtotal']) ? round((float) $data['subtotal'], 2) : null;
+            $ivaNota = isset($data['iva']) ? round((float) $data['iva'], 2) : null;
+
+            if (($subtotalNota === null || $ivaNota === null) && $origen) {
+                $importesNota = app(NotaFiscalImportes::class)->desdeComprobanteOrigen($origen, $totalNota);
+                $subtotalNota = $importesNota['subtotal'];
+                $ivaNota = $importesNota['iva'];
+            }
+
+            if ($subtotalNota === null || $ivaNota === null || abs(round($subtotalNota + $ivaNota - $totalNota, 2)) > 0.01) {
+                throw ValidationException::withMessages([
+                    'iva' => 'La Nota de Débito A requiere subtotal e IVA discriminados, y ambos deben sumar el total del comprobante.',
+                ]);
+            }
+            $data['subtotal'] = $subtotalNota;
+            $data['iva'] = $ivaNota;
+            $data['discrimina'] = true;
         }
 
         $esNotaCredito = str_starts_with($tipo, 'nota_credito');

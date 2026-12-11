@@ -31,6 +31,7 @@ const form = useForm({
     fecha: new Date().toISOString().slice(0, 10),
     moneda: 'ARS',
     comprobante_ids: [],
+    retenciones: [],
     items: [
         { medio: 'efectivo', importe: '', moneda: 'ARS', banco_id: '', cheque_numero: '', cheque_banco_id: '', cheque_tipo: 'fisico', cheque_vencimiento: '', cheque_id: '' },
     ],
@@ -40,6 +41,8 @@ const form = useForm({
 const totalPago = computed(() => {
     return form.items.reduce((sum, item) => sum + (parseFloat(item.importe) || 0), 0);
 });
+const totalRetenciones = computed(() => form.retenciones.reduce((sum, item) => sum + (parseFloat(item.importe) || 0), 0));
+const totalAplicado = computed(() => totalPago.value + totalRetenciones.value);
 
 const comprobantesPorId = computed(() => {
     const map = {};
@@ -66,6 +69,9 @@ const quitarItem = (idx) => {
     if (form.items.length > 1) form.items.splice(idx, 1);
 };
 
+const agregarRetencion = () => form.retenciones.push({ concepto: 'iva', importe: '' });
+const quitarRetencion = (idx) => form.retenciones.splice(idx, 1);
+
 const esChequeTercero = (medio) => medio === 'cheque_tercero';
 const esChequePropio = (medio) => medio === 'cheque_propio';
 
@@ -76,9 +82,14 @@ const comprobanteIdsErrors = computed(() => {
 });
 
 const submit = () => {
+    if (totalRetenciones.value > 0 && !form.comprobante_ids?.length) {
+        alert('Seleccioná al menos una factura pendiente para aplicar las retenciones.');
+        return;
+    }
+
     if (!form.comprobante_ids?.length) {
         if (!confirm('No seleccionaste comprobantes a pagar. ¿Emitir orden de pago igual?')) return;
-    } else if (selectedComprobantesTotal.value === 0) {
+    } else if (selectedComprobantesTotal.value === 0 && totalRetenciones.value === 0) {
         if (!confirm('Los comprobantes seleccionados se cancelan entre si (total=0). ¿Confirmar compensación?')) return;
     } else if (selectedComprobantesTotal.value < 0) {
         if (!confirm('El total seleccionado es negativo (créditos mayores a facturas). Se aplicarán parcialmente los créditos. ¿Confirmar?')) return;
@@ -89,6 +100,7 @@ const submit = () => {
         ...data,
         comprobante_ids: (data.comprobante_ids || []).map(id => String(id)),
         items: (data.items || []).filter(i => i.importe !== '' && i.importe !== null && parseFloat(i.importe) > 0),
+        retenciones: (data.retenciones || []).filter(i => i.importe !== '' && i.importe !== null && parseFloat(i.importe) > 0),
     }));
 
     console.log('Enviando OP', form.data());
@@ -290,13 +302,36 @@ const saldoPendienteTotal = computed(() => {
                         <SecondaryButton type="button" class="!text-xs !px-3 !py-1.5" @click="agregarItem">+ Agregar medio</SecondaryButton>
                     </div>
 
+                    <div class="border border-amber-200 rounded-md p-3 space-y-2 bg-amber-50/50">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-medium text-gray-700">Retenciones aplicadas</div>
+                                <p class="text-xs text-gray-500">Reducen el saldo del proveedor y se acreditan a la cuenta fiscal correspondiente.</p>
+                            </div>
+                            <SecondaryButton type="button" class="!text-xs !px-3 !py-1.5" @click="agregarRetencion">+ Agregar retención</SecondaryButton>
+                        </div>
+                        <div v-for="(retencion, idx) in form.retenciones" :key="idx" class="grid grid-cols-1 sm:grid-cols-[1fr_10rem_auto] gap-2 items-center">
+                            <select v-model="retencion.concepto" class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                                <option value="iva">Retención de IVA</option>
+                                <option value="ganancias">Retención de Ganancias</option>
+                                <option value="iibb">Retención de Ingresos Brutos</option>
+                                <option value="suss">Retención de SUSS</option>
+                                <option value="municipal">Retención municipal</option>
+                            </select>
+                            <TextInput v-model="retencion.importe" type="number" min="0.01" step="0.01" class="block w-full text-sm" placeholder="Importe" />
+                            <button type="button" class="text-red-500 text-lg leading-none font-bold" @click="quitarRetencion(idx)">&times;</button>
+                            <InputError :message="form.errors[`retenciones.${idx}.importe`]" />
+                        </div>
+                    </div>
+
                     <div class="space-y-2">
                         <div v-if="form.errors.comprobante_ids" class="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{{ form.errors.comprobante_ids }}</div>
+                        <div v-if="form.errors.retenciones" class="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{{ form.errors.retenciones }}</div>
                         <div v-for="(err, idx) in comprobanteIdsErrors" :key="idx" class="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{{ err }}</div>
                         <div v-if="form.errors.items" class="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{{ form.errors.items }}</div>
                         <div v-if="form.errors['items.0.importe']" class="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{{ form.errors['items.0.importe'] }}</div>
                         <div class="flex items-center justify-between">
-                            <div class="text-sm font-semibold text-gray-900">Total: {{ formatNum(totalPago) }}</div>
+                            <div class="text-sm font-semibold text-gray-900">Efectivo/medios: {{ formatNum(totalPago) }} · Retenciones: {{ formatNum(totalRetenciones) }} · Aplicado: {{ formatNum(totalAplicado) }}</div>
                             <PrimaryButton :disabled="form.processing" @click="submit">Guardar orden de pago</PrimaryButton>
                         </div>
                     </div>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finanzas;
 
 use App\Http\Controllers\Controller;
 use App\Models\AsientoContable;
+use App\Models\Banco;
 use App\Models\CuentaContable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,22 +20,27 @@ class LibroDiarioController extends Controller
             ->with(['lineas.cuentaContable', 'lineas.terceroCuenta.tercero', 'lineas.banco:id,nombre'])
             ->where('empresa_id', $empresaId);
 
-        if ($fechaDesde = $request->query('fecha_desde')) {
-            $query->whereDate('fecha', '>=', $fechaDesde);
-        }
-        if ($fechaHasta = $request->query('fecha_hasta')) {
-            $query->whereDate('fecha', '<=', $fechaHasta);
-        }
-        if ($cuentaId = $request->query('cuenta_contable_id')) {
-            $query->whereHas('lineas', fn ($q) => $q->where('cuenta_contable_id', $cuentaId));
-        }
-        if ($request->boolean('sin_balancear')) {
-            $query->whereIn('asientos_contables.id', function ($q) {
-                $q->from('asiento_lineas')
-                    ->select('asiento_id')
-                    ->groupBy('asiento_id')
-                    ->havingRaw('SUM(debe) != SUM(haber)');
-            });
+        $asientoId = (int) $request->query('asiento_id', 0);
+        if ($asientoId > 0) {
+            $query->whereKey($asientoId);
+        } else {
+            if ($fechaDesde = $request->query('fecha_desde')) {
+                $query->whereDate('fecha', '>=', $fechaDesde);
+            }
+            if ($fechaHasta = $request->query('fecha_hasta')) {
+                $query->whereDate('fecha', '<=', $fechaHasta);
+            }
+            if ($cuentaId = $request->query('cuenta_contable_id')) {
+                $query->whereHas('lineas', fn ($q) => $q->where('cuenta_contable_id', $cuentaId));
+            }
+            if ($request->boolean('sin_balancear')) {
+                $query->whereIn('asientos_contables.id', function ($q) {
+                    $q->from('asiento_lineas')
+                        ->select('asiento_id')
+                        ->groupBy('asiento_id')
+                        ->havingRaw('SUM(debe) != SUM(haber)');
+                });
+            }
         }
 
         $asientos = $query->orderByDesc('fecha')->orderByDesc('id')->paginate(20)->withQueryString();
@@ -46,6 +52,7 @@ class LibroDiarioController extends Controller
 
         return Inertia::render('Finanzas/LibroDiario/Index', [
             'asientos' => $asientos,
+            'editAsientoId' => $asientoId ?: null,
             'cuentasContables' => CuentaContable::query()
                 ->where('empresa_id', $empresaId)
                 ->where('activo', true)
@@ -58,7 +65,7 @@ class LibroDiarioController extends Controller
                 'cuenta_contable_id' => $request->query('cuenta_contable_id', ''),
             ],
             'totales' => $totales,
-            'bancos' => \App\Models\Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
+            'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
         ]);
     }
 }

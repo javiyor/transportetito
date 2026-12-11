@@ -15,6 +15,9 @@ const props = defineProps({
     empresaId: Number,
     filtroTipo: String,
     totales: Object,
+    mapeosImpuestos: Object,
+    catalogosImpuestos: Object,
+    cuentasImpuestos: Array,
 });
 
 const expanded = ref(new Set());
@@ -72,6 +75,16 @@ const arbolFiltrado = computed(() => {
 });
 
 const expandedVisible = computed(() => new Set([...expanded.value, ...arbolFiltrado.value.autoExpanded]));
+
+const configuracionImpuestosForm = useForm({
+    mapeos: {
+        percepciones: Object.fromEntries(Object.entries(props.mapeosImpuestos?.percepciones || {}).map(([key, id]) => [key, id ? String(id) : ''])),
+        retenciones_proveedor: Object.fromEntries(Object.entries(props.mapeosImpuestos?.retenciones_proveedor || {}).map(([key, id]) => [key, id ? String(id) : ''])),
+    },
+});
+const cuentasPercepcion = computed(() => (props.cuentasImpuestos || []).filter((cuenta) => cuenta.tipo === 'activo' && cuenta.naturaleza === 'deudor'));
+const cuentasRetencion = computed(() => (props.cuentasImpuestos || []).filter((cuenta) => cuenta.tipo === 'pasivo' && cuenta.naturaleza === 'acreedor'));
+const guardarConfiguracionImpuestos = () => configuracionImpuestosForm.put(route('admin.plan-cuentas.configuracion-impuestos'), { preserveScroll: true });
 
 const toggle = (id) => {
     const s = new Set(expanded.value);
@@ -230,6 +243,43 @@ const rowBg = (nivel) => ({
         </template>
 
         <div class="max-w-7xl mx-auto py-4 sm:px-6 lg:px-8 space-y-3">
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-900">Cuentas contables de impuestos de compras</h3>
+                        <p class="mt-1 text-xs text-gray-600">Las percepciones se contabilizan como créditos fiscales. Las retenciones se contabilizan como obligaciones cuando se registran en una orden de pago.</p>
+                    </div>
+                    <PrimaryButton class="!px-3 !py-1.5" :disabled="configuracionImpuestosForm.processing" @click="guardarConfiguracionImpuestos">
+                        {{ configuracionImpuestosForm.processing ? 'Guardando...' : 'Guardar cuentas' }}
+                    </PrimaryButton>
+                </div>
+                <div v-if="configuracionImpuestosForm.errors.mapeos" class="mt-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">{{ configuracionImpuestosForm.errors.mapeos }}</div>
+                <div class="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div class="rounded border border-amber-200 bg-white p-3">
+                        <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-700">Percepciones · Activo / Deudor</h4>
+                        <div v-for="concepto in catalogosImpuestos?.percepciones || []" :key="concepto.key" class="mb-2 last:mb-0">
+                            <InputLabel :value="concepto.label" />
+                            <select v-model="configuracionImpuestosForm.mapeos.percepciones[concepto.key]" class="mt-1 block w-full rounded-md border-gray-300 text-xs shadow-sm">
+                                <option value="">Sin configurar</option>
+                                <option v-for="cuenta in cuentasPercepcion" :key="cuenta.id" :value="String(cuenta.id)">{{ cuenta.codigo_completo || cuenta.codigo }} · {{ cuenta.nombre }}</option>
+                            </select>
+                            <InputError :message="configuracionImpuestosForm.errors[`mapeos.percepciones.${concepto.key}`]" />
+                        </div>
+                    </div>
+                    <div class="rounded border border-amber-200 bg-white p-3">
+                        <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-700">Retenciones a pagar · Pasivo / Acreedor</h4>
+                        <div v-for="concepto in catalogosImpuestos?.retenciones_proveedor || []" :key="concepto.key" class="mb-2 last:mb-0">
+                            <InputLabel :value="concepto.label" />
+                            <select v-model="configuracionImpuestosForm.mapeos.retenciones_proveedor[concepto.key]" class="mt-1 block w-full rounded-md border-gray-300 text-xs shadow-sm">
+                                <option value="">Sin configurar</option>
+                                <option v-for="cuenta in cuentasRetencion" :key="cuenta.id" :value="String(cuenta.id)">{{ cuenta.codigo_completo || cuenta.codigo }} · {{ cuenta.nombre }}</option>
+                            </select>
+                            <InputError :message="configuracionImpuestosForm.errors[`mapeos.retenciones_proveedor.${concepto.key}`]" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div class="bg-white shadow sm:rounded-lg p-4">
                     <div class="text-xs text-gray-500">Capítulos</div>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finanzas;
 use App\Http\Controllers\Controller;
 use App\Models\AsientoContable;
 use App\Models\Banco;
+use App\Models\Comprobante;
 use App\Models\CuentaContable;
 use App\Models\MovimientoBancario;
 use Illuminate\Http\RedirectResponse;
@@ -15,10 +16,17 @@ class AsientoUpdateController extends Controller
 {
     public function __invoke(Request $request, AsientoContable $asiento): RedirectResponse
     {
-        abort_unless($asiento->referencia_tipo === 'manual', 403);
+        abort_unless(in_array($asiento->referencia_tipo, ['manual', 'comprobante'], true), 403);
 
         $empresaId = (int) ($request->user()->current_empresa_id ?: 0);
         abort_unless((int) $asiento->empresa_id === $empresaId, 403);
+
+        if ($asiento->referencia_tipo === 'comprobante') {
+            abort_unless(Comprobante::query()
+                ->whereKey($asiento->referencia_id)
+                ->where('empresa_id', $empresaId)
+                ->exists(), 404);
+        }
 
         $data = $request->validate([
             'fecha' => ['required', 'date'],
@@ -116,7 +124,9 @@ class AsientoUpdateController extends Controller
                 ]);
             }
 
-            MovimientoBancario::sincronizarAsientoManual($asiento->fresh(), $data['lineas'], $request->user()->id);
+            if ($asiento->referencia_tipo === 'manual') {
+                MovimientoBancario::sincronizarAsientoManual($asiento->fresh(), $data['lineas'], $request->user()->id);
+            }
         });
 
         return back()->with('flash.success', "Asiento #{$asiento->id} actualizado.");

@@ -32,6 +32,17 @@ class ConfiguracionContableSeeder extends Seeder
             'retenciones_ganancias' => ['codigo' => '1.03.003.001.003', 'corto' => '2303'],
             'retenciones_iibb' => ['codigo' => '1.03.003.004.100', 'corto' => '1370'],
             'retenciones_iva' => ['codigo' => '1.03.003.003.004', 'corto' => '1403'],
+            'credito_combustible' => ['codigo' => '1.03.003.005.003', 'corto' => '1396'],
+            'percepciones.iva' => ['codigo' => '1.03.003.003.005', 'codigo_alternativo' => '1.04.001.005', 'corto' => '1355', 'corto_alternativo' => '1404', 'tipo' => 'activo', 'naturaleza' => 'deudor'],
+            'percepciones.ganancias' => ['codigo' => '1.03.003.001.004', 'codigo_alternativo' => '1.04.003.003', 'corto' => '1344', 'corto_alternativo' => '1422', 'tipo' => 'activo', 'naturaleza' => 'deudor'],
+            'percepciones.iibb' => ['codigo' => '1.04.002.003', 'corto' => '1412', 'tipo' => 'activo', 'naturaleza' => 'deudor'],
+            'percepciones.municipal' => ['codigo' => '1.03.003.005.004', 'corto' => '1397', 'tipo' => 'activo', 'naturaleza' => 'deudor'],
+            'percepciones.aduana' => ['codigo' => '1.03.003.011.000', 'tipo' => 'activo', 'naturaleza' => 'deudor'],
+            'percepciones.internos' => ['codigo' => '1.03.003.005.006', 'corto' => '1399', 'tipo' => 'activo', 'naturaleza' => 'deudor'],
+            'retenciones_proveedor.iva' => ['codigo' => '2.04.001.005', 'corto' => '2304', 'tipo' => 'pasivo', 'naturaleza' => 'acreedor'],
+            'retenciones_proveedor.ganancias' => ['codigo' => '2.04.001.004', 'corto' => '2303', 'tipo' => 'pasivo', 'naturaleza' => 'acreedor'],
+            'retenciones_proveedor.iibb' => ['codigo' => '2.04.002.002', 'corto' => '2311', 'tipo' => 'pasivo', 'naturaleza' => 'acreedor'],
+            'retenciones_proveedor.suss' => ['codigo' => '2.04.001.006', 'corto' => '2305', 'tipo' => 'pasivo', 'naturaleza' => 'acreedor'],
             'gastos_bancarios' => ['codigo' => '5.02.002.001.004', 'corto' => '5621'],
             'gastos_default' => ['codigo' => '5.02.002.001.004', 'corto' => '5621'],
             'contrarreembolso_default' => ['codigo' => '2.05.001.005', 'corto' => '2404'],
@@ -49,26 +60,38 @@ class ConfiguracionContableSeeder extends Seeder
         foreach ($empresas as $empresa) {
             foreach ($defaults as $clave => $ref) {
                 $cuenta = null;
-                if (! empty($ref['codigo'])) {
-                    $cuenta = CuentaContable::query()
-                        ->where('empresa_id', $empresa->id)
-                        ->where('codigo', $ref['codigo'])
-                        ->first();
+                foreach (['codigo', 'codigo_alternativo'] as $campo) {
+                    if (! empty($ref[$campo])) {
+                        $cuenta = CuentaContable::query()
+                            ->where('empresa_id', $empresa->id)
+                            ->where(fn ($query) => $query->where('codigo', $ref[$campo])->orWhere('codigo_completo', $ref[$campo]))
+                            ->first();
+                        if ($cuenta) break;
+                    }
                 }
-                if (! $cuenta && ! empty($ref['corto'])) {
-                    $cuenta = CuentaContable::query()
-                        ->where('empresa_id', $empresa->id)
-                        ->where('codigo_corto', $ref['corto'])
-                        ->first();
+                foreach (['corto', 'corto_alternativo'] as $campo) {
+                    if (! $cuenta && ! empty($ref[$campo])) {
+                        $cuenta = CuentaContable::query()
+                            ->where('empresa_id', $empresa->id)
+                            ->where('codigo_corto', $ref[$campo])
+                            ->first();
+                    }
+                }
+
+                if ($cuenta && ((! empty($ref['tipo']) && $cuenta->tipo !== $ref['tipo'])
+                    || (! empty($ref['naturaleza']) && $cuenta->naturaleza !== $ref['naturaleza'])
+                    || ! $cuenta->activo
+                    || ! $cuenta->contabilizable)) {
+                    $cuenta = null;
                 }
 
                 if (! $cuenta) {
-                    $this->command->warn("ConfigContable [{$empresa->id}] clave '{$clave}': no se encontro cuenta codigo='{$ref['codigo']}' ni corto='{$ref['corto']}'");
+                    $this->command->warn("ConfigContable [{$empresa->id}] clave '{$clave}': no se encontró una cuenta activa y contabilizable para el mapeo.");
 
                     continue;
                 }
 
-                ConfiguracionContable::query()->updateOrCreate(
+                ConfiguracionContable::query()->firstOrCreate(
                     ['empresa_id' => $empresa->id, 'clave' => $clave],
                     ['cuenta_contable_id' => $cuenta->id],
                 );
