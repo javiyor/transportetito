@@ -13,6 +13,7 @@ use App\Models\CuentaContable;
 use App\Models\Empresa;
 use App\Models\GastoOperativo;
 use App\Models\IngresoOperativo;
+use App\Models\MovimientoBancario;
 use App\Models\OrdenPago;
 use App\Models\ProveedorComprobante;
 use App\Services\Contabilidad\ProveedorImpuestoCuentaResolver;
