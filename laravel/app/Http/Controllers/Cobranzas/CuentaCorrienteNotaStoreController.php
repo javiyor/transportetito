@@ -183,6 +183,14 @@ class CuentaCorrienteNotaStoreController extends Controller
                 $subtotalNota = round(abs((float) ($calculoNota['subtotal_gravado'] ?? $origen->subtotal ?? 0)) * $proporcion, 2);
                 $ivaNota = round(abs((float) ($calculoNota['iva'] ?? $origen->iva_total ?? 0)) * $proporcion, 2);
                 $tributosNota = round(abs((float) ($calculoNota['tributos_total'] ?? $origen->tributos_total ?? 0)) * $proporcion, 2);
+                $calculoNota['subtotal_gravado'] = $subtotalNota;
+                $calculoNota['iva'] = $ivaNota;
+                $calculoNota['tributos_total'] = $tributosNota;
+                $calculoNota['total'] = abs((float) $data['importe']);
+                $calculoNota['iva_pct'] = $subtotalNota > 0
+                    ? round(($ivaNota / $subtotalNota) * 100, 2)
+                    : 0;
+                $detalle['calculo'] = $calculoNota;
             }
             $comprobante = Comprobante::query()->create([
                 'empresa_id' => $cuenta->empresa_id,
