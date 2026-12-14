@@ -8,6 +8,27 @@ use ReflectionMethod;
 
 class FleteIndexControllerTest extends TestCase
 {
+    public function test_flete_group_key_keeps_distinct_deliveries_separate(): void
+    {
+        $controller = new FleteIndexController;
+        $method = new ReflectionMethod($controller, 'claveGrupoFlete');
+        $method->setAccessible(true);
+        $sameShipment = [
+            'id' => 86,
+            'comprobante_id' => 115,
+            'envio_consolidado_id' => null,
+            'manifiesto_id' => 7,
+            'remitente_tercero_id' => 1,
+            'destinatario_tercero_id' => 2,
+            'remito_numero' => 'R-1',
+        ];
+        $sameShipmentOtherItem = [...$sameShipment, 'id' => 87];
+        $otherDelivery = [...$sameShipment, 'id' => 88, 'destinatario_tercero_id' => 3];
+
+        $this->assertSame($method->invoke($controller, $sameShipment), $method->invoke($controller, $sameShipmentOtherItem));
+        $this->assertNotSame($method->invoke($controller, $sameShipment), $method->invoke($controller, $otherDelivery));
+    }
+
     public function test_groups_pedido_rows_under_one_comprobante(): void
     {
         $controller = new FleteIndexController;
