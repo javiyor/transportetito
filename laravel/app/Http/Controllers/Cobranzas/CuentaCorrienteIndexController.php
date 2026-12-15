@@ -86,12 +86,6 @@ class CuentaCorrienteIndexController extends Controller
 
         $movimientos = $movimientosQuery->get()
             ->groupBy('tercero_cuenta_id');
-        $saldosActuales = CtaCteMovimiento::query()
-            ->whereIn('empresa_id', $empresaIds)
-            ->whereIn('tercero_cuenta_id', $cuentaIds)
-            ->selectRaw('tercero_cuenta_id, SUM(importe_signed) AS saldo_actual')
-            ->groupBy('tercero_cuenta_id')
-            ->pluck('saldo_actual', 'tercero_cuenta_id');
 
         $comprobantes = Comprobante::query()
             ->whereIn('empresa_id', $empresaIds)
@@ -150,10 +144,9 @@ class CuentaCorrienteIndexController extends Controller
             ->get()
             ->groupBy(fn ($a) => $a->recibo->tercero_cuenta_id);
 
-        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $saldosActuales, $cutoff, $comprobantesPorCuenta, $notasCreditoPorCuenta, $saldosComprobantes, $reciboAcuentaPorCuenta) {
+        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $comprobantesPorCuenta, $notasCreditoPorCuenta, $saldosComprobantes, $reciboAcuentaPorCuenta) {
             $items = $movimientos->get($cuenta->id, collect());
-            $saldo = round((float) ($saldosActuales[$cuenta->id] ?? 0), 2);
-            $saldoPeriodo = round((float) $items->sum('importe_signed'), 2);
+            $saldo = round((float) $items->sum('importe_signed'), 2);
             // vencido = suma de pendientes vencidos (factura/ND positivo, NC/pago_a_cuenta negativo)
             $pendientesVencidos = collect($comprobantesPorCuenta->get($cuenta->id, collect()))
                 ->filter(fn ($c) => ($c->fecha_emision?->format('Y-m-d') ?? '') <= $cutoff)
@@ -201,7 +194,6 @@ class CuentaCorrienteIndexController extends Controller
                 'barrio' => $cuenta->barrio,
                 'cobrador' => $cuenta->cobradorUser?->name,
                 'saldo' => $saldo,
-                'saldo_periodo' => $saldoPeriodo,
                 'vencido_30' => $vencido30,
                 'resaltar' => $vencido30 > 0,
                 'docs_pendientes' => $docsPendientes,

@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Finanzas;
 
 use App\Http\Controllers\Controller;
 use App\Models\AsientoContable;
-use App\Models\AuditLog;
 use App\Models\Banco;
 use App\Models\Comprobante;
 use App\Models\CuentaContable;
 use App\Models\MovimientoBancario;
-use App\Models\TerceroCuenta;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,16 +22,10 @@ class AsientoUpdateController extends Controller
         abort_unless((int) $asiento->empresa_id === $empresaId, 403);
 
         if ($asiento->referencia_tipo === 'comprobante') {
-            $comprobante = Comprobante::query()
+            abort_unless(Comprobante::query()
                 ->whereKey($asiento->referencia_id)
                 ->where('empresa_id', $empresaId)
-                ->firstOrFail();
-            if (! empty($comprobante->arca_cae)) {
-                return back()->with('flash.error', 'No se edita el asiento de un comprobante autorizado por ARCA. Registrá un asiento de ajuste para conservar la trazabilidad fiscal.');
-            }
-        }
-        if ($asiento->estado === 'revertido') {
-            return back()->with('flash.error', 'No se puede editar un asiento que ya fue revertido.');
+                ->exists(), 404);
         }
 
         $data = $request->validate([
@@ -57,21 +49,11 @@ class AsientoUpdateController extends Controller
             ->where('empresa_id', $empresaId)
             ->whereIn('id', $cuentaIds)
             ->where('activo', true)
-            ->where('contabilizable', true)
             ->pluck('id')->all();
 
         $invalidas = $cuentaIds->diff($cuentasValidas);
         if ($invalidas->isNotEmpty()) {
-            return back()->withErrors(['lineas' => 'Alguna cuenta no pertenece a la empresa, no está activa o no es imputable.'])->withInput();
-        }
-
-        $terceroCuentaIds = collect($data['lineas'])->pluck('tercero_cuenta_id')->filter()->unique()->values();
-        $tercerosValidos = TerceroCuenta::query()
-            ->where('empresa_id', $empresaId)
-            ->whereIn('id', $terceroCuentaIds)
-            ->pluck('id');
-        if ($terceroCuentaIds->diff($tercerosValidos)->isNotEmpty()) {
-            return back()->withErrors(['lineas' => 'Alguna cuenta corriente de tercero no pertenece a la empresa activa.'])->withInput();
+            return back()->withErrors(['lineas' => 'Alguna cuenta no pertenece a la empresa o no está activa.'])->withInput();
         }
 
         $cuentasPorId = CuentaContable::query()->whereIn('id', $cuentaIds)->get(['id', 'codigo_completo', 'codigo'])->keyBy('id');
@@ -123,25 +105,6 @@ class AsientoUpdateController extends Controller
         }
 
         DB::transaction(function () use ($asiento, $data, $descripcion, $moneda, $request) {
-            $asiento = AsientoContable::query()->whereKey($asiento->id)->lockForUpdate()->with('lineas')->firstOrFail();
-            abort_unless((int) $asiento->empresa_id === (int) $request->user()->current_empresa_id, 403);
-            if ($asiento->estado === 'revertido') {
-                throw \Illuminate\Validation\ValidationException::withMessages(['asiento' => 'No se puede editar un asiento que ya fue revertido.']);
-            }
-            $lineasAnteriores = $asiento->lineas->map(fn ($linea) => [
-                'cuenta_contable_id' => $linea->cuenta_contable_id,
-                'tercero_cuenta_id' => $linea->tercero_cuenta_id,
-                'banco_id' => $linea->banco_id,
-                'debe' => (float) $linea->debe,
-                'haber' => (float) $linea->haber,
-                'descripcion' => $linea->descripcion,
-            ])->all();
-            $valoresAnteriores = [
-                'fecha' => $asiento->fecha?->toDateString(),
-                'moneda' => $asiento->moneda,
-                'descripcion' => $asiento->descripcion,
-                'lineas' => $lineasAnteriores,
-            ];
             $asiento->update([
                 'fecha' => $data['fecha'],
                 'moneda' => $moneda,
@@ -164,22 +127,6 @@ class AsientoUpdateController extends Controller
             if ($asiento->referencia_tipo === 'manual') {
                 MovimientoBancario::sincronizarAsientoManual($asiento->fresh(), $data['lineas'], $request->user()->id);
             }
-
-            AuditLog::query()->create([
-                'user_id' => $request->user()->id,
-                'action' => 'asiento.actualizado',
-                'subject_type' => AsientoContable::class,
-                'subject_id' => $asiento->id,
-                'context' => [
-                    'anterior' => $valoresAnteriores,
-                    'nuevo' => [
-                        'fecha' => $data['fecha'],
-                        'moneda' => $moneda,
-                        'descripcion' => $descripcion,
-                        'lineas' => $data['lineas'],
-                    ],
-                ],
-            ]);
         });
 
         return back()->with('flash.success', "Asiento #{$asiento->id} actualizado.");

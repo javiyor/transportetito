@@ -167,7 +167,7 @@ const formatFecha = (value) => {
             <div class="bg-white shadow sm:rounded-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-200">
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <p class="text-sm text-gray-600">Pre-recibos generados desde hojas de ruta para confirmar en depósito.</p>
+                        <p class="text-sm text-gray-600">Pre-recibos generados desde Repartos para confirmar en depósito.</p>
                         <PrimaryButton v-if="form.estado === 'borrador'" :disabled="loteForm.processing || !loteForm.pre_recibo_ids.length" @click="confirmarSeleccionados">
                             {{ loteForm.processing ? 'Confirmando...' : `Confirmar seleccionados (${loteForm.pre_recibo_ids.length})` }}
                         </PrimaryButton>

@@ -12,11 +12,6 @@ const props = defineProps({
 });
 
 const buscarCuenta = ref('');
-const formatFecha = (value) => {
-    if (!value) return '—';
-    const match = String(value).split('T')[0].match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    return match ? `${match[3]}/${match[2]}/${match[1]}` : String(value);
-};
 const cuentasFiltradas = computed(() => {
     const q = buscarCuenta.value.trim().toLowerCase();
     if (!q) return props.cuentas;
@@ -104,7 +99,7 @@ const applyFilters = () => {
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
                             <tr v-for="mov in movimientos.data" :key="mov.id" class="hover:bg-gray-50">
-                                <td class="px-4 py-2 text-sm whitespace-nowrap">{{ formatFecha(mov.asiento?.fecha) }}</td>
+                                <td class="px-4 py-2 text-sm whitespace-nowrap">{{ mov.asiento?.fecha }}</td>
                                 <td class="px-4 py-2 text-sm text-gray-500">#{{ mov.asiento_id }}</td>
                                 <td class="px-4 py-2 text-sm">{{ mov.descripcion || mov.asiento?.descripcion }}</td>
                                 <td class="px-4 py-2 text-sm text-gray-500">{{ mov.tercero_cuenta?.tercero?.razon_social || '-' }}</td>

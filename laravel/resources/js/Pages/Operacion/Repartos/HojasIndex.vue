@@ -118,7 +118,7 @@ const formatFechaHora = (value) => {
                 </div>
                 <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-gray-200 pt-2 text-[11px] text-gray-600">
                     <span><strong>Borrador:</strong> hoja en preparación.</span>
-                    <span><strong>Cerrada:</strong> hoja de ruta finalizada.</span>
+                    <span><strong>Cerrada:</strong> reparto finalizado.</span>
                     <span><strong>En reparto:</strong> hoja creada; entrega aún no registrada.</span>
                     <span><strong>Entregado:</strong> recibido por el destinatario.</span>
                 </div>

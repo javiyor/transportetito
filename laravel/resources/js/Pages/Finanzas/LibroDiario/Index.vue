@@ -110,7 +110,7 @@ onMounted(() => {
 });
 
 const destroyAsiento = (asiento) => {
-    if (!confirm('¿Registrar un contraasiento para revertir el asiento #' + asiento.id + '? El asiento original se conservará en el historial.')) return;
+    if (!confirm('¿Eliminar el asiento #' + asiento.id + '?')) return;
     router.delete(route('finanzas.libro-diario.destroy', asiento.id), { preserveScroll: true });
 };
 
@@ -342,7 +342,7 @@ const fmtDesc = (d) => {
                                         <span class="text-gray-400 cursor-pointer" @click.stop="toggle(asiento.id)">{{ expanded.has(asiento.id) ? '▲' : '▼' }}</span>
                                         <template v-if="['manual', 'comprobante'].includes(asiento.referencia_tipo)">
                                             <button type="button" class="text-xs text-indigo-600 hover:text-indigo-800" @click.stop="openEdit(asiento)">{{ asiento.referencia_tipo === 'manual' ? 'Editar' : 'Modificar asiento' }}</button>
-                                            <button v-if="asiento.referencia_tipo === 'manual' && asiento.estado !== 'revertido'" type="button" class="text-xs text-red-600 hover:text-red-800" @click.stop="destroyAsiento(asiento)">Revertir</button>
+                                            <button v-if="asiento.referencia_tipo === 'manual'" type="button" class="text-xs text-red-600 hover:text-red-800" @click.stop="destroyAsiento(asiento)">Eliminar</button>
                                         </template>
                                         <template v-if="asiento.referencia_tipo === 'proveedor_comprobante'">
                                             <Link class="text-xs text-indigo-600 hover:text-indigo-800" :href="route('compras.proveedores.comprobantes.index', { edit: asiento.referencia_id })" @click.stop>Editar compra</Link>

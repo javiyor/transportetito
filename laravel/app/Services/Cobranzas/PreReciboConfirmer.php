@@ -2,14 +2,17 @@
 
 namespace App\Services\Cobranzas;
 
+use App\Models\AsientoContable;
+use App\Models\AsientoLinea;
 use App\Models\Cheque;
 use App\Models\CtaCteMovimiento;
+use App\Models\CuentaContable;
+use App\Models\Empresa;
 use App\Models\PreRecibo;
 use App\Models\Recibo;
-use App\Services\Contabilidad\ContabilizadorService;
+use App\Mail\ReciboConfirmadoMail;
 use App\Models\ReciboAplicacion;
 use App\Models\ReciboItem;
-use App\Mail\ReciboConfirmadoMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -17,8 +20,6 @@ use Illuminate\Validation\ValidationException;
 
 class PreReciboConfirmer
 {
-    public function __construct(private ContabilizadorService $contabilizador) {}
-
     public function confirm(PreRecibo $preRecibo, int $userId): Recibo
     {
         return DB::transaction(function () use ($preRecibo, $userId) {
@@ -32,7 +33,6 @@ class PreReciboConfirmer
                 ]);
             }
 
-            DB::table('empresas')->where('id', $preRecibo->empresa_id)->lockForUpdate()->first();
             $maxInterno = Recibo::query()->where('empresa_id', $preRecibo->empresa_id)->max('numero_interno') ?? 0;
 
             $recibo = Recibo::query()->create([
@@ -52,26 +52,21 @@ class PreReciboConfirmer
             ]);
 
             foreach ($preRecibo->items as $item) {
-                $medio = match ($item->medio) {
-                    'ef' => 'efectivo',
-                    'transf' => 'transferencia',
-                    default => $item->medio,
-                };
                 $reciboItem = ReciboItem::query()->create([
                     'recibo_id' => $recibo->id,
-                    'medio' => $medio,
+                    'medio' => $item->medio,
                     'moneda' => $item->moneda,
                     'cotizacion_ars' => $item->cotizacion_ars,
                     'importe' => $item->importe,
                     'detalle' => $item->detalle,
                 ]);
 
-                if (in_array($medio, ['cheque', 'cheque_propio', 'cheque_tercero'], true)) {
+                if (in_array($item->medio, ['cheque', 'cheque_propio', 'cheque_tercero'], true)) {
                     $detalle = $item->detalle ?? [];
                     Cheque::query()->create([
                         'empresa_id' => $preRecibo->empresa_id,
                         'tipo' => ! empty($detalle['numero']) && str_starts_with($detalle['numero'], 'E') ? 'echeq' : 'fisico',
-                        'origen' => $medio === 'cheque_propio' ? 'propio' : 'tercero',
+                        'origen' => $item->medio === 'cheque_propio' ? 'propio' : 'tercero',
                         'numero' => $detalle['numero'] ?? null,
                         'banco' => $detalle['banco'] ?? null,
                         'importe' => $item->importe,
@@ -111,8 +106,7 @@ class PreReciboConfirmer
                 ]);
             }
 
-            $recibo->load(['items', 'cuenta', 'empresa']);
-            $this->contabilizador->contabilizarCobro($recibo);
+            $this->createAsiento($preRecibo, $recibo);
 
             $preRecibo->update(['estado' => 'confirmado']);
 
@@ -188,4 +182,132 @@ class PreReciboConfirmer
         }
     }
 
+    private function createAsiento(PreRecibo $preRecibo, Recibo $recibo): void
+    {
+        $asiento = AsientoContable::query()->create([
+            'empresa_id' => $preRecibo->empresa_id,
+            'fecha' => $preRecibo->fecha,
+            'moneda' => $preRecibo->moneda,
+            'estado' => 'confirmado',
+            'referencia_tipo' => 'recibo',
+            'referencia_id' => $recibo->id,
+            'descripcion' => 'Recibo '.$recibo->id,
+        ]);
+
+        // Seleccion simple de cuentas contables minimas por medio
+        $cuentaClientes = $this->getOrCreateCuenta($preRecibo->empresa_id, '1101', 'Clientes', 'activo');
+        $cuentaCaja = $this->getOrCreateCuenta($preRecibo->empresa_id, '1001', 'Caja', 'activo');
+        $cuentaBanco = $this->getOrCreateCuenta($preRecibo->empresa_id, '1002', 'Banco', 'activo');
+        $cuentaValores = $this->getOrCreateCuenta($preRecibo->empresa_id, '1003', 'Valores a depositar', 'activo');
+
+        $total = (float) $preRecibo->total;
+        $retenciones = $preRecibo->retenciones ?: [];
+        $retencionesSum = 0;
+        $retencionesNorm = [];
+        if (isset($retenciones['iibb']) || isset($retenciones['iva']) || isset($retenciones['ganancias'])) {
+            foreach (['iibb', 'iva', 'ganancias'] as $k) {
+                if (!empty($retenciones[$k]['importe']) && (float) $retenciones[$k]['importe'] > 0) {
+                    $retencionesNorm[] = ['tipo' => $k, 'importe' => (float) $retenciones[$k]['importe']];
+                }
+            }
+        } else {
+            foreach ($retenciones as $ret) {
+                if (is_array($ret) && isset($ret['importe'])) $retencionesNorm[] = $ret;
+            }
+        }
+        foreach ($retencionesNorm as $ret) {
+            $tipo = $ret['tipo'] ?? '';
+            $importeRet = (float) ($ret['importe'] ?? 0);
+            if ($importeRet <= 0) continue;
+            $claveRet = match ($tipo) {
+                'ganancias' => 'retenciones_ganancias',
+                'iibb' => 'retenciones_iibb',
+                'iva' => 'retenciones_iva',
+                default => null,
+            };
+            $cuentaRet = null;
+            if ($claveRet === 'retenciones_iva') {
+                $cuentaRet = Empresa::query()->find($preRecibo->empresa_id)?->getCuentaContable('retenciones_iva');
+            } elseif ($claveRet === 'retenciones_ganancias') {
+                $cuentaRet = Empresa::query()->find($preRecibo->empresa_id)?->getCuentaContable('retenciones_ganancias')
+                    ?? $this->getOrCreateCuenta($preRecibo->empresa_id, '2303', $tipo, 'activo');
+            } elseif ($claveRet === 'retenciones_iibb') {
+                $cuentaRet = Empresa::query()->find($preRecibo->empresa_id)?->getCuentaContable('retenciones_iibb')
+                    ?? $this->getOrCreateCuenta($preRecibo->empresa_id, '1.03.003.004.100', 'Ret. ISIB Santa Fe', 'activo');
+            }
+            if ($claveRet === 'retenciones_iva' && ! $cuentaRet) {
+                throw new \RuntimeException("Cuenta contable no configurada para retención IVA (empresa {$preRecibo->empresa_id}).");
+            }
+            // Fallback: usar cuenta genérica si no hay mapeo
+            if (!$cuentaRet) {
+                $cuentaRet = $this->getOrCreateCuenta($preRecibo->empresa_id, '2303', 'Retenciones', 'activo');
+            }
+            AsientoLinea::query()->create([
+                'asiento_id' => $asiento->id,
+                'cuenta_contable_id' => $cuentaRet->id,
+                'tercero_cuenta_id' => null,
+                'debe' => $importeRet,
+                'haber' => 0,
+                'descripcion' => 'Ret '.($tipo ?: 'retencion'),
+            ]);
+            $retencionesSum += $importeRet;
+        }
+        $totalGross = $total + $retencionesSum;
+
+        // Debe: medios de cobro (agrupado por tipo)
+        $sumaEfectivo = (float) $preRecibo->items->whereIn('medio', ['ef', 'efectivo'])->sum('importe');
+        $sumaTransfer = (float) $preRecibo->items->whereIn('medio', ['transf', 'transferencia'])->sum('importe');
+        $sumaCheques = (float) $preRecibo->items->whereIn('medio', ['cheque', 'cheque_propio', 'cheque_tercero'])->sum('importe');
+
+        if ($sumaEfectivo > 0) {
+            AsientoLinea::query()->create([
+                'asiento_id' => $asiento->id,
+                'cuenta_contable_id' => $cuentaCaja->id,
+                'tercero_cuenta_id' => null,
+                'debe' => $sumaEfectivo,
+                'haber' => 0,
+                'descripcion' => 'Cobro efectivo',
+            ]);
+        }
+
+        if ($sumaTransfer > 0) {
+            AsientoLinea::query()->create([
+                'asiento_id' => $asiento->id,
+                'cuenta_contable_id' => $cuentaBanco->id,
+                'tercero_cuenta_id' => null,
+                'debe' => $sumaTransfer,
+                'haber' => 0,
+                'descripcion' => 'Cobro transferencia',
+            ]);
+        }
+
+        if ($sumaCheques > 0) {
+            AsientoLinea::query()->create([
+                'asiento_id' => $asiento->id,
+                'cuenta_contable_id' => $cuentaValores->id,
+                'tercero_cuenta_id' => null,
+                'debe' => $sumaCheques,
+                'haber' => 0,
+                'descripcion' => 'Cobro cheques',
+            ]);
+        }
+
+        // Haber: clientes (total + retenciones para que quede saldado)
+        AsientoLinea::query()->create([
+            'asiento_id' => $asiento->id,
+            'cuenta_contable_id' => $cuentaClientes->id,
+            'tercero_cuenta_id' => $preRecibo->tercero_cuenta_id,
+            'debe' => 0,
+            'haber' => $totalGross,
+            'descripcion' => 'Aplicacion a clientes',
+        ]);
+    }
+
+    private function getOrCreateCuenta(int $empresaId, string $codigo, string $nombre, string $tipo): CuentaContable
+    {
+        return CuentaContable::query()->firstOrCreate(
+            ['empresa_id' => $empresaId, 'codigo' => $codigo],
+            ['nombre' => $nombre, 'tipo' => $tipo, 'activo' => true]
+        );
+    }
 }

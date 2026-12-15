@@ -167,12 +167,12 @@ const ordenDe = (id) => {
 </script>
 
 <template>
-    <AppLayout title="Operacion / Hojas de ruta">
-        <Head title="Operacion / Hojas de ruta" />
+    <AppLayout title="Operacion / Repartos">
+        <Head title="Operacion / Repartos" />
 
         <template #header>
             <div class="flex items-center justify-between gap-4">
-                <h2 class="font-semibold text-xl text-gray-800 leading-tight">Operacion / Hojas de ruta</h2>
+                <h2 class="font-semibold text-xl text-gray-800 leading-tight">Operacion / Repartos</h2>
                 <BackLink>
                     <SecondaryButton>Volver</SecondaryButton>
                 </BackLink>

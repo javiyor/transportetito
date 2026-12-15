@@ -56,12 +56,10 @@ class CuentaCorrienteShowController extends Controller
                 $m->setAttribute('comprobante_tipo', null);
             }
             if ($m->referencia_tipo === 'recibo' && $m->referencia_id) {
-                $rec = Recibo::query()->find($m->referencia_id, ['id', 'numero_interno', 'estado']);
+                $rec = Recibo::query()->find($m->referencia_id, ['id', 'numero_interno']);
                 $m->setAttribute('recibo_numero', $rec?->numero_interno ? '#'.$rec->numero_interno : null);
-                $m->setAttribute('recibo_estado', $rec?->estado);
             } else {
                 $m->setAttribute('recibo_numero', null);
-                $m->setAttribute('recibo_estado', null);
             }
 
             return $m;

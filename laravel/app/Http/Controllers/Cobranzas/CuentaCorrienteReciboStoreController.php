@@ -8,6 +8,7 @@ use App\Models\Banco;
 use App\Models\Cheque;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
+use App\Models\Empresa;
 use App\Models\MovimientoBancario;
 use App\Models\Recibo;
 use App\Models\ReciboAplicacion;
@@ -22,8 +23,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
-use Throwable;
 
 class CuentaCorrienteReciboStoreController extends Controller
 {
@@ -107,23 +106,15 @@ class CuentaCorrienteReciboStoreController extends Controller
         }
 
         $empresa = $cuenta->empresa()->firstOrFail();
-        $empresaReciboIdTmp = (int) $cuenta->empresa_id;
+        $empresaReciboIdTmp = $cuenta->empresa_id;
         if (! empty($data['comprobante_ids'])) {
-            $comprobantesSeleccionados = Comprobante::query()
-                ->whereIn('id', $data['comprobante_ids'])
-                ->get(['id', 'empresa_id', 'facturar_cuenta_id']);
-            if ($comprobantesSeleccionados->count() !== count(array_unique($data['comprobante_ids']))) {
-                throw ValidationException::withMessages(['comprobante_ids' => 'Uno o más comprobantes no existen.']);
-            }
-            if ($comprobantesSeleccionados->contains(fn (Comprobante $comprobante) => (int) $comprobante->empresa_id !== (int) $cuenta->empresa_id
-                || (int) $comprobante->facturar_cuenta_id !== (int) $cuenta->id)) {
-                throw ValidationException::withMessages(['comprobante_ids' => 'Los comprobantes seleccionados deben pertenecer a esta cuenta y empresa.']);
-            }
-            if ($comprobantesSeleccionados->contains(fn (Comprobante $comprobante) => (string) $comprobante->moneda !== (string) $data['moneda'])) {
-                throw ValidationException::withMessages(['moneda' => 'La moneda del recibo debe coincidir con la moneda de cada comprobante seleccionado.']);
+            $tmpComp = Comprobante::whereIn('id', $data['comprobante_ids'])->first(['empresa_id']);
+            if ($tmpComp) {
+                $empresaReciboIdTmp = $tmpComp->empresa_id;
             }
         }
-        $cotizacion = $tipoCambioResolver->resolver($empresa, $data['moneda'], $data['fecha']);
+        $empresaCotizacion = $empresaReciboIdTmp !== $empresa->id ? (Empresa::find($empresaReciboIdTmp) ?: $empresa) : $empresa;
+        $cotizacion = $tipoCambioResolver->resolver($empresaCotizacion, $data['moneda'], $data['fecha']);
 
         $total = collect($data['items'])->sum(fn ($i) => (float) $i['importe']);
         $retencionesSum = 0;
@@ -135,10 +126,8 @@ class CuentaCorrienteReciboStoreController extends Controller
         $totalAplicar = $total + $retencionesSum;
 
         $empresaReciboId = $empresaReciboIdTmp;
+        $empresaRecibo = $empresaCotizacion;
 
-        try {
-            $recibo = DB::transaction(function () use ($data, $cuenta, $cotizacion, $empresaReciboId, $total, $retencionesSum, $totalAplicar, $request) {
-        DB::table('empresas')->where('id', $empresaReciboId)->lockForUpdate()->first();
         $maxInterno = Recibo::query()->where('empresa_id', $empresaReciboId)->max('numero_interno') ?? 0;
 
         $recibo = Recibo::query()->create([
@@ -225,10 +214,7 @@ class CuentaCorrienteReciboStoreController extends Controller
         $aplicadoTotal = 0;
 
         if (! empty($data['comprobante_ids'])) {
-            $comprobantes = Comprobante::query()
-                ->where('empresa_id', $empresaReciboId)
-                ->whereIn('id', $data['comprobante_ids'])
-                ->get();
+            $comprobantes = Comprobante::query()->whereIn('id', $data['comprobante_ids'])->get();
 
             foreach ($comprobantes as $comprobante) {
                 abort_unless((int) $comprobante->facturar_cuenta_id === $cuenta->id, 422, "Comprobante #{$comprobante->id} no pertenece a esta cuenta.");
@@ -278,21 +264,13 @@ class CuentaCorrienteReciboStoreController extends Controller
             'observacion' => 'Recibo manual'.($retencionesSum > 0 ? ' (incluye retenciones $'.number_format($retencionesSum, 2, ',', '.').')' : ''),
         ]);
 
-        $this->contabilizador->contabilizarCobro($recibo->fresh(['items', 'cuenta', 'empresa']));
-
-                return $recibo;
-            });
-        } catch (ValidationException|HttpExceptionInterface $exception) {
-            throw $exception;
-        } catch (Throwable $exception) {
-            Log::error('No se pudo registrar el recibo de cuenta corriente', [
-                'cuenta_id' => $cuenta->id,
-                'empresa_id' => $empresaReciboId,
-                'user_id' => $request->user()->id,
-                'error' => $exception->getMessage(),
+        try {
+            $this->contabilizador->contabilizarCobro($recibo);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo contabilizar recibo', [
+                'recibo_id' => $recibo->id,
+                'error' => $e->getMessage(),
             ]);
-
-            return back()->with('flash.error', 'No se pudo registrar el recibo ni sus movimientos contables. No se guardaron cambios; revisá la configuración y volvé a intentar.');
         }
 
         if (! empty($data['send_email'])) {

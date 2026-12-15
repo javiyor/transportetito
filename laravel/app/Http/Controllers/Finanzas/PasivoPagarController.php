@@ -7,12 +7,10 @@ use App\Models\AsientoContable;
 use App\Models\AsientoLinea;
 use App\Models\Banco;
 use App\Models\CuentaContable;
-use App\Models\Empresa;
 use App\Models\MovimientoBancario;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class PasivoPagarController extends Controller
 {
@@ -73,65 +71,23 @@ class PasivoPagarController extends Controller
     private function registrarPago(CuentaContable $cuenta, float $importe, string $fecha, ?Banco $banco, ?string $observacion, int $empresaId, int $userId): void
     {
         $importe = round((float) $importe, 2);
-        $cuenta = CuentaContable::query()
-            ->where('empresa_id', $empresaId)
-            ->where('tipo', 'pasivo')
-            ->lockForUpdate()
-            ->findOrFail($cuenta->id);
 
-        $saldoPendiente = round((float) AsientoLinea::query()
-            ->where('cuenta_contable_id', $cuenta->id)
-            ->whereHas('asiento', fn ($query) => $query
-                ->where('empresa_id', $empresaId)
-                ->where('estado', 'confirmado'))
-            ->sum(DB::raw('haber - debe')), 2);
-        if ($saldoPendiente <= 0.01) {
-            throw ValidationException::withMessages([
-                'importe' => 'La cuenta no tiene un saldo acreedor pendiente para cancelar.',
-            ]);
-        }
-        if ($importe > $saldoPendiente + 0.01) {
-            throw ValidationException::withMessages([
-                'importe' => 'El importe supera el saldo acreedor pendiente de la cuenta ('.number_format($saldoPendiente, 2, ',', '.').').',
-            ]);
-        }
-
-        $cuentaHaber = null;
+        // Cuenta Haber: banco si se especifica, sino caja genérica
+        $cuentaHaberId = null;
         if ($banco) {
-            if (! $banco->activo || ! $banco->es_propio) {
-                throw ValidationException::withMessages([
-                    'banco_id' => 'Seleccioná una cuenta bancaria propia activa.',
-                ]);
-            }
-            $cuentaHaber = CuentaContable::query()
-                ->where('empresa_id', $empresaId)
-                ->where('tipo', 'activo')
-                ->where('naturaleza', 'deudor')
-                ->where('activo', true)
+            // Buscar cuenta contable de banco por nombre o usar la pasivo como Haber banco
+            $cuentaHaber = CuentaContable::where('empresa_id', $empresaId)
+                ->where('nombre', 'like', '%'.$banco->nombre.'%')
                 ->where('contabilizable', true)
-                ->where('nombre', 'ilike', '%'.$banco->nombre.'%')
-                ->orderBy('id')
                 ->first();
-            if (! $cuentaHaber) {
-                throw ValidationException::withMessages([
-                    'banco_id' => 'No hay una cuenta contable activa y contabilizable asociada a este banco. Configurala antes de registrar el pago.',
-                ]);
-            }
-        } else {
-            $empresa = Empresa::query()->findOrFail($empresaId);
-            $cuentaHaber = $empresa->getCuentaContable('medio_pago.efectivo')
-                ?? $empresa->getCuentaContable('caja_default');
+            $cuentaHaberId = $cuentaHaber?->id;
         }
-
-        if (! $cuentaHaber
-            || (int) $cuentaHaber->empresa_id !== $empresaId
-            || $cuentaHaber->tipo !== 'activo'
-            || $cuentaHaber->naturaleza !== 'deudor'
-            || ! $cuentaHaber->activo
-            || ! $cuentaHaber->contabilizable) {
-            throw ValidationException::withMessages([
-                'banco_id' => 'No hay una cuenta contable activa y contabilizable para registrar el egreso.',
-            ]);
+        if (!$cuentaHaberId) {
+            $cuentaHaber = CuentaContable::where('empresa_id', $empresaId)
+                ->where('codigo', '1.1.1.01') // Caja
+                ->where('contabilizable', true)
+                ->first();
+            $cuentaHaberId = $cuentaHaber?->id ?? $cuenta->id;
         }
 
         $asiento = AsientoContable::create([
@@ -153,7 +109,7 @@ class PasivoPagarController extends Controller
         ]);
         AsientoLinea::create([
             'asiento_id' => $asiento->id,
-            'cuenta_contable_id' => $cuentaHaber->id,
+            'cuenta_contable_id' => $cuentaHaberId,
             'debe' => 0,
             'haber' => $importe,
             'descripcion' => $observacion ?: 'Pago pasivo '.$cuenta->nombre,

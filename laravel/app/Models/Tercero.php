@@ -34,29 +34,6 @@ class Tercero extends Model
         return preg_replace('/\D+/', '', $cuit ?? '') ?? '';
     }
 
-    public static function cuitValido(?string $cuit): bool
-    {
-        $digitos = self::soloDigitos($cuit);
-        if (strlen($digitos) !== 11) {
-            return false;
-        }
-
-        $pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-        $suma = 0;
-        for ($i = 0; $i < 10; $i++) {
-            $suma += ((int) $digitos[$i]) * $pesos[$i];
-        }
-
-        $verificador = 11 - ($suma % 11);
-        if ($verificador === 11) {
-            $verificador = 0;
-        } elseif ($verificador === 10) {
-            $verificador = 9;
-        }
-
-        return (int) $digitos[10] === $verificador;
-    }
-
     /**
      * Busca por CUIT tolerando formatos mixtos legacy (con puntos/guiones).
      * Portable (sin funciones específicas del motor).

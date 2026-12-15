@@ -28,8 +28,6 @@ class PasivoPendienteController extends Controller
         $pasivos = $cuentas->map(function (CuentaContable $c) use ($fDesde, $fHasta) {
             $base = fn () => AsientoLinea::where('cuenta_contable_id', $c->id)
                 ->whereHas('asiento', fn ($q) => $q
-                    ->where('empresa_id', $c->empresa_id)
-                    ->where('estado', 'confirmado')
                     ->when($fDesde, fn ($qq) => $qq->whereDate('fecha', '>=', $fDesde))
                     ->when($fHasta, fn ($qq) => $qq->whereDate('fecha', '<=', $fHasta)));
             $debe = round((float) $base()->sum('debe'), 2);
