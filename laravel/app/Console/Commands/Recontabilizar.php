@@ -261,10 +261,14 @@ class Recontabilizar extends Command
                 try {
                     DB::transaction(function () use ($contabilizador, $metodo, $doc, $refTipo, $force) {
                         if ($force) {
-                            AsientoContable::query()
+                            $asientosAReemplazar = AsientoContable::query()
                                 ->where('referencia_tipo', $refTipo)
-                                ->where('referencia_id', $doc->id)
-                                ->delete();
+                                ->where('referencia_id', $doc->id);
+                            if ($refTipo === 'recibo') {
+                                // Keep historical receipt seats and their contraentries; replace only the active seat.
+                                $asientosAReemplazar->where('estado', 'confirmado');
+                            }
+                            $asientosAReemplazar->delete();
                         }
                         $contabilizador->$metodo($doc);
                     });

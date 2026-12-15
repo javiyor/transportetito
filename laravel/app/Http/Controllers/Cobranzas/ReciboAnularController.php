@@ -7,6 +7,7 @@ use App\Models\AsientoContable;
 use App\Models\AuditLog;
 use App\Models\Cheque;
 use App\Models\CtaCteMovimiento;
+use App\Models\AsientoLinea;
 use App\Models\GastoOperativo;
 use App\Models\MovimientoBancario;
 use App\Models\OrdenPago;
@@ -34,6 +35,10 @@ class ReciboAnularController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $recibo) {
+            $recibo = Recibo::query()->whereKey($recibo->id)->lockForUpdate()->firstOrFail();
+            if ($recibo->estado === 'anulada') {
+                return;
+            }
             $recibo->update(['estado' => 'anulada']);
 
             // Eliminar cheques cargados con el recibo que sigan en cartera y sin uso posterior
@@ -50,14 +55,67 @@ class ReciboAnularController extends Controller
                 }
             }
 
-            // Borrar asiento contable del recibo (el efecto se revierte en cuenta corriente)
-            AsientoContable::query()
+            // Conservar los asientos originales y registrar contraasientos para trazabilidad.
+            $asientosOriginales = AsientoContable::query()
+                ->where('empresa_id', $recibo->empresa_id)
                 ->where('referencia_tipo', 'recibo')
                 ->where('referencia_id', $recibo->id)
-                ->delete();
-            MovimientoBancario::eliminarReferencia('recibo', $recibo->id);
+                ->where('estado', 'confirmado')
+                ->with('lineas')
+                ->get();
+            foreach ($asientosOriginales as $asientoOriginal) {
+                $contraasiento = AsientoContable::query()->create([
+                    'empresa_id' => $asientoOriginal->empresa_id,
+                    'fecha' => now()->toDateString(),
+                    'moneda' => $asientoOriginal->moneda,
+                    'estado' => 'confirmado',
+                    'referencia_tipo' => 'anulacion_recibo',
+                    'referencia_id' => $recibo->id,
+                    'descripcion' => 'Reversión de asiento '.$asientoOriginal->id.' por anulación del recibo #'.$recibo->id,
+                ]);
+
+                foreach ($asientoOriginal->lineas as $linea) {
+                    AsientoLinea::query()->create([
+                        'asiento_id' => $contraasiento->id,
+                        'cuenta_contable_id' => $linea->cuenta_contable_id,
+                        'tercero_cuenta_id' => $linea->tercero_cuenta_id,
+                        'banco_id' => $linea->banco_id,
+                        'debe' => (float) $linea->haber,
+                        'haber' => (float) $linea->debe,
+                        'descripcion' => 'Reversión recibo #'.$recibo->id.' · '.$linea->descripcion,
+                    ]);
+                }
+                $asientoOriginal->update(['estado' => 'revertido']);
+            }
+
+            $movimientosBancarios = MovimientoBancario::query()
+                ->where('empresa_id', $recibo->empresa_id)
+                ->where('referencia_tipo', 'recibo')
+                ->where('referencia_id', $recibo->id)
+                ->get();
+            foreach ($movimientosBancarios as $movimiento) {
+                MovimientoBancario::query()->firstOrCreate(
+                    [
+                        'referencia_tipo' => 'anulacion_recibo',
+                        'referencia_id' => $recibo->id,
+                        'referencia_item_id' => $movimiento->id,
+                    ],
+                    [
+                        'empresa_id' => $movimiento->empresa_id,
+                        'banco_id' => $movimiento->banco_id,
+                        'fecha' => now()->toDateString(),
+                        'tipo' => $movimiento->tipo === 'ingreso' ? 'egreso' : 'ingreso',
+                        'concepto' => 'Reversión por anulación del recibo #'.$recibo->id,
+                        'importe' => $movimiento->importe,
+                        'moneda' => $movimiento->moneda,
+                        'contabilizado' => true,
+                        'creado_por_user_id' => $request->user()->id,
+                    ],
+                );
+            }
 
             $movimientos = CtaCteMovimiento::query()
+                ->where('empresa_id', $recibo->empresa_id)
                 ->where('referencia_tipo', 'recibo')
                 ->where('referencia_id', $recibo->id)
                 ->get();
@@ -71,6 +129,8 @@ class ReciboAnularController extends Controller
                     'moneda' => $m->moneda,
                     'cotizacion_ars' => $m->cotizacion_ars,
                     'importe_signed' => (-1 * (float) $m->importe_signed),
+                    'referencia_tipo' => 'recibo',
+                    'referencia_id' => $recibo->id,
                     'observacion' => 'Anulacion recibo #'.$recibo->id.': '.$request->motivo,
                 ]);
             }
@@ -84,10 +144,12 @@ class ReciboAnularController extends Controller
                     'total' => (float) $recibo->total,
                     'moneda' => $recibo->moneda,
                     'motivo' => $request->motivo,
+                    'asientos_revertidos' => $asientosOriginales->pluck('id')->all(),
+                    'movimientos_bancarios_revertidos' => $movimientosBancarios->pluck('id')->all(),
                 ],
             ]);
         });
 
-        return back()->with('success', 'Recibo anulado. Se revirtieron movimientos, cheques en cartera y asiento.');
+        return back()->with('success', 'Recibo anulado. Se registraron los contraasientos y las reversiones de cuenta corriente y bancos.');
     }
 }

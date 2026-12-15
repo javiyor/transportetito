@@ -37,10 +37,10 @@ const toggleGrupo = (id) => {
 </script>
 
 <template>
-    <AppLayout title="Repartos / Resumen de fletes">
-        <Head title="Repartos / Resumen de fletes" />
+    <AppLayout title="Hojas de ruta / Resumen de fletes">
+        <Head title="Hojas de ruta / Resumen de fletes" />
         <template #header>
-            <h2 class="text-xl font-semibold text-gray-800">Repartos / Resumen de fletes</h2>
+            <h2 class="text-xl font-semibold text-gray-800">Hojas de ruta / Resumen de fletes</h2>
         </template>
 
         <div class="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6 lg:px-8">

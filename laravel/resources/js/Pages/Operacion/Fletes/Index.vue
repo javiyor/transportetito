@@ -115,11 +115,8 @@ const exportExcel = () => {
     params.set('export', 'excel');
     if (selectedItems.value.size) {
         const rows = [...selectedItems.value.values()];
-        const pedidoIds = rows.filter((row) => !row.comprobante_id)
-            .flatMap((row) => row.pedido_ids || [row.id]);
-        const comprobanteIds = rows.map((row) => row.comprobante_id).filter(Boolean);
+        const pedidoIds = rows.flatMap((row) => row.pedido_ids || [row.id]);
         if (pedidoIds.length) params.set('ids', [...new Set(pedidoIds)].join(','));
-        if (comprobanteIds.length) params.set('comprobante_ids', [...new Set(comprobanteIds)].join(','));
     }
     window.open(route('operacion.fletes.index') + '?' + params.toString(), '_blank');
 };

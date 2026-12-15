@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Finanzas;
 
 use App\Http\Controllers\Controller;
 use App\Models\AsientoContable;
+use App\Models\AsientoLinea;
 use App\Models\Banco;
 use App\Models\CuentaContable;
 use Illuminate\Http\Request;
@@ -21,16 +22,19 @@ class LibroDiarioController extends Controller
             ->where('empresa_id', $empresaId);
 
         $asientoId = (int) $request->query('asiento_id', 0);
+        $fechaDesde = $asientoId > 0
+            ? null
+            : (string) $request->query('fecha_desde', now()->startOfMonth()->toDateString());
+        $fechaHasta = $asientoId > 0
+            ? null
+            : (string) $request->query('fecha_hasta', now()->toDateString());
+        $cuentaId = $asientoId > 0 ? null : $request->query('cuenta_contable_id');
         if ($asientoId > 0) {
             $query->whereKey($asientoId);
         } else {
-            if ($fechaDesde = $request->query('fecha_desde')) {
-                $query->whereDate('fecha', '>=', $fechaDesde);
-            }
-            if ($fechaHasta = $request->query('fecha_hasta')) {
-                $query->whereDate('fecha', '<=', $fechaHasta);
-            }
-            if ($cuentaId = $request->query('cuenta_contable_id')) {
+            $query->whereDate('fecha', '>=', $fechaDesde)
+                ->whereDate('fecha', '<=', $fechaHasta);
+            if ($cuentaId) {
                 $query->whereHas('lineas', fn ($q) => $q->where('cuenta_contable_id', $cuentaId));
             }
             if ($request->boolean('sin_balancear')) {
@@ -45,9 +49,25 @@ class LibroDiarioController extends Controller
 
         $asientos = $query->orderByDesc('fecha')->orderByDesc('id')->paginate(20)->withQueryString();
 
+        $lineasTotales = AsientoLinea::query()
+            ->join('asientos_contables', 'asientos_contables.id', '=', 'asiento_lineas.asiento_id')
+            ->where('asientos_contables.empresa_id', $empresaId)
+            ->when($asientoId > 0, fn ($q) => $q->where('asientos_contables.id', $asientoId))
+            ->when($asientoId <= 0, fn ($q) => $q
+                ->whereDate('asientos_contables.fecha', '>=', $fechaDesde)
+                ->whereDate('asientos_contables.fecha', '<=', $fechaHasta)
+                ->when($cuentaId, fn ($qq) => $qq->where('asiento_lineas.cuenta_contable_id', $cuentaId))
+                ->when($request->boolean('sin_balancear'), fn ($qq) => $qq->whereIn('asiento_lineas.asiento_id', function ($subquery) use ($empresaId) {
+                    $subquery->from('asiento_lineas as lineas_balanceo')
+                        ->join('asientos_contables as asientos_balanceo', 'asientos_balanceo.id', '=', 'lineas_balanceo.asiento_id')
+                        ->where('asientos_balanceo.empresa_id', $empresaId)
+                        ->select('lineas_balanceo.asiento_id')
+                        ->groupBy('lineas_balanceo.asiento_id')
+                        ->havingRaw('ROUND(SUM(lineas_balanceo.debe - lineas_balanceo.haber), 2) <> 0');
+                })));
         $totales = [
-            'debe' => round((float) $asientos->sum(fn ($a) => $a->lineas->sum('debe')), 2),
-            'haber' => round((float) $asientos->sum(fn ($a) => $a->lineas->sum('haber')), 2),
+            'debe' => round((float) $lineasTotales->sum('asiento_lineas.debe'), 2),
+            'haber' => round((float) $lineasTotales->sum('asiento_lineas.haber'), 2),
         ];
 
         return Inertia::render('Finanzas/LibroDiario/Index', [
@@ -60,9 +80,9 @@ class LibroDiarioController extends Controller
                 ->orderBy('codigo')
                 ->get(['id', 'codigo', 'codigo_completo', 'nombre', 'nivel']),
             'filtros' => [
-                'fecha_desde' => $request->query('fecha_desde', now()->startOfMonth()->toDateString()),
-                'fecha_hasta' => $request->query('fecha_hasta', now()->toDateString()),
-                'cuenta_contable_id' => $request->query('cuenta_contable_id', ''),
+                'fecha_desde' => $fechaDesde ?? '',
+                'fecha_hasta' => $fechaHasta ?? '',
+                'cuenta_contable_id' => $cuentaId ?? '',
             ],
             'totales' => $totales,
             'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),

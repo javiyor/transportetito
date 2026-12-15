@@ -15,12 +15,14 @@ class FleteIndexController extends Controller
     public function __invoke(Request $request): Response|StreamedResponse
     {
         $empresaId = (int) $request->user()->current_empresa_id;
+        abort_unless($empresaId > 0, 403);
         $estado = $request->query('estado');
         if (in_array($estado, ['en_viaje', 'en_deposito'], true)) {
             $estado = null;
         }
 
         $query = Pedido::query()
+            ->where('pedidos.empresa_id', $empresaId)
             ->where(fn ($q) => $q->whereNull('estado')->orWhereNotIn('estado', ['en_viaje', 'en_deposito']))
             ->with([
                 'empresa:id,razon_social',
@@ -85,7 +87,12 @@ class FleteIndexController extends Controller
 
         $pedidos->setCollection($pedidos->getCollection()
             ->map(fn ($pedido) => $this->mapFlete($pedido, $estado))
-            ->groupBy(fn (array $flete) => $this->claveGrupoFlete($flete))
+            ->map(function (array $flete) {
+                $flete['selection_id'] = $this->claveGrupoFlete($flete);
+
+                return $flete;
+            })
+            ->groupBy(fn (array $flete) => $flete['selection_id'])
             ->map(fn (Collection $filas) => $this->agruparFletes($filas))
             ->values());
 
@@ -178,6 +185,16 @@ class FleteIndexController extends Controller
         $destinatarioId = (int) ($flete['destinatario_tercero_id'] ?? 0);
         $manifiestoId = (int) ($flete['manifiesto_id'] ?? 0);
         $envioConsolidadoId = (int) ($flete['envio_consolidado_id'] ?? 0);
+        $hojaRutaId = (int) ($flete['hoja_ruta_id'] ?? 0);
+
+        if ($hojaRutaId > 0) {
+            return implode('_', [
+                'comprobante', $flete['comprobante_id'],
+                'hoja', $hojaRutaId,
+                'remitente', $remitenteId,
+                'destinatario', $destinatarioId,
+            ]);
+        }
 
         if ($remito === '' && $remitenteId === 0 && $destinatarioId === 0 && $manifiestoId === 0 && $envioConsolidadoId === 0) {
             return 'comprobante_'.$flete['comprobante_id'].'_pedido_'.$flete['id'];
@@ -240,7 +257,12 @@ class FleteIndexController extends Controller
         $pedidos = $query->orderByDesc('created_at')->get();
         $filas = $pedidos
             ->map(fn (Pedido $pedido) => $this->mapFlete($pedido, $estadoFiltro))
-            ->groupBy(fn (array $flete) => $this->claveGrupoFlete($flete))
+            ->map(function (array $flete) {
+                $flete['selection_id'] = $this->claveGrupoFlete($flete);
+
+                return $flete;
+            })
+            ->groupBy(fn (array $flete) => $flete['selection_id'])
             ->map(fn (Collection $grupo) => $this->agruparFletes($grupo));
 
         $headers = [

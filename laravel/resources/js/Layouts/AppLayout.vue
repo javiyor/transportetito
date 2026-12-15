@@ -139,7 +139,7 @@ const applyPwaUpdate = () => {
                                     <Dropdown align="left" width="40">
                                         <template #trigger>
                                             <button type="button" class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out" :class="route().current('operacion.repartos.*') || route().current('operacion.fletes.*') ? 'border-indigo-400 text-gray-900 focus:outline-none focus:border-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:outline-none focus:text-gray-700 focus:border-gray-300'">
-                                                Repartos
+                                                Hojas de ruta
                                                 <svg class="ms-2 -me-0.5 size-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                                                 </svg>
@@ -147,7 +147,7 @@ const applyPwaUpdate = () => {
                                         </template>
 
                                         <template #content>
-                                            <DropdownLink :href="route('operacion.repartos.hojas.index')">Repartos</DropdownLink>
+                                            <DropdownLink :href="route('operacion.repartos.hojas.index')">Hojas de ruta</DropdownLink>
                                             <DropdownLink :href="route('operacion.resumen-fletes')">Resumen fletes</DropdownLink>
                                             <DropdownLink :href="route('operacion.fletes.index')">Fletes</DropdownLink>
                                         </template>
@@ -452,7 +452,7 @@ const applyPwaUpdate = () => {
                             :href="route('operacion.repartos.hojas.index')"
                             :active="route().current('operacion.repartos.*')"
                         >
-                            Repartos
+                            Hojas de ruta
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="($page.props.tt?.roles || []).some((r) => ['operaciones', 'facturacion', 'admin'].includes(r))"

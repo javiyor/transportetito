@@ -238,13 +238,22 @@ const submitEdit = () => {
 
 const eliminarCuenta = (cuenta) => {
     if (eliminandoId.value) return;
-    if (!window.confirm(`¿Eliminar la cuenta de "${cuenta.tercero?.razon_social || cuenta.nombre_cuenta || ''}"? Solo se eliminará si no tiene movimientos ni registros asociados.`)) return;
+    if (!window.confirm(`¿Eliminar la cuenta de "${cuenta.tercero?.razon_social || cuenta.nombre_cuenta || ''}"? Si tiene historial, se desactivará para conservar los comprobantes y movimientos.`)) return;
 
     eliminandoId.value = cuenta.id;
     router.delete(route('admin.terceros.destroy', cuenta.id), {
         preserveScroll: true,
         onFinish: () => { eliminandoId.value = null; },
     });
+};
+
+const cambiarActivo = (cuenta) => {
+    const activo = !cuenta.activo;
+    if (!window.confirm(activo
+        ? `¿Reactivar la cuenta ${cuenta.numero_cliente}? Se comprobará que no haya otra cuenta activa con el mismo CUIT en esta empresa.`
+        : `¿Desactivar la cuenta ${cuenta.numero_cliente}? El historial se conservará.`)) return;
+
+    router.put(route('admin.terceros.activo.update', cuenta.id), { activo }, { preserveScroll: true });
 };
 
 const provinciaNombre = (id) => {
@@ -435,7 +444,7 @@ const localidadNombre = (c) => {
                     <div v-for="c in cuentas" :key="c.id" class="rounded-lg border border-gray-200 bg-white p-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                <div class="text-xs font-semibold text-gray-900">{{ c.tercero?.razon_social || '-' }}</div>
+                                <div class="text-xs font-semibold text-gray-900">{{ c.tercero?.razon_social || '-' }} <span v-if="!c.activo" class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">Inactiva</span></div>
                                 <div class="text-xs text-gray-500">{{ c.empresa?.razon_social || '-' }} · Nro {{ c.numero_cliente }}</div>
                                 <div v-if="mostrarCompartidos && c.shared_empresas?.length" class="mt-1 flex flex-wrap gap-1">
                                     <span v-for="(name, i) in c.shared_empresas" :key="i" class="inline-flex items-center rounded-full bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-800">{{ name }}</span>
@@ -443,6 +452,7 @@ const localidadNombre = (c) => {
                             </div>
                             <div class="flex shrink-0 gap-1">
                                 <SecondaryButton class="text-xs" @click.prevent="openEdit(c)">Editar</SecondaryButton>
+                                <button type="button" class="rounded border border-amber-200 px-2 py-1 text-xs text-amber-800 hover:bg-amber-50" @click="cambiarActivo(c)">{{ c.activo ? 'Desactivar' : 'Activar' }}</button>
                                 <button type="button" class="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50" :disabled="eliminandoId === c.id" @click="eliminarCuenta(c)">{{ eliminandoId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                             </div>
                         </div>
@@ -533,7 +543,7 @@ const localidadNombre = (c) => {
                                 </td>
                                 <td class="px-3 py-2 text-xs text-gray-900 font-mono">{{ c.numero_cliente }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700 font-mono">{{ c.tercero?.cuit || '-' }}</td>
-                                <td class="px-3 py-2 text-xs text-gray-900">{{ c.tercero?.razon_social || '-' }}</td>
+                                <td class="px-3 py-2 text-xs text-gray-900">{{ c.tercero?.razon_social || '-' }} <span v-if="!c.activo" class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">Inactiva</span></td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.tercero?.condicion_iva || '-' }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.nombre_cuenta || '-' }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.tercero?.domicilio_fiscal?.calle || c.direccion || '-' }}</td>
@@ -554,6 +564,7 @@ const localidadNombre = (c) => {
                                 <td class="sticky right-0 bg-white px-3 py-2 text-right text-xs">
                                     <div class="flex justify-end gap-1">
                                         <SecondaryButton class="text-xs" @click.prevent="openEdit(c)">Editar</SecondaryButton>
+                                        <button type="button" class="rounded border border-amber-200 px-2 py-1 text-xs text-amber-800 hover:bg-amber-50" @click="cambiarActivo(c)">{{ c.activo ? 'Desactivar' : 'Activar' }}</button>
                                         <button type="button" class="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50" :disabled="eliminandoId === c.id" @click="eliminarCuenta(c)">{{ eliminandoId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                                     </div>
                                 </td>

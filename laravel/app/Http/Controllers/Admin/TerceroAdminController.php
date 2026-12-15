@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\CondicionIva;
+use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\Localidad;
 use App\Models\Provincia;
@@ -167,6 +169,9 @@ class TerceroAdminController extends Controller
         ]);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
+        if (! Tercero::cuitValido($cleanCuit)) {
+            return back()->withErrors(['cuit' => 'El CUIT no tiene un dígito verificador válido.'])->withInput();
+        }
 
         $condicionIvaNombre = $data['condicion_iva'];
         if ($data['condicion_iva_id'] ?? null) {
@@ -187,6 +192,12 @@ class TerceroAdminController extends Controller
                 'condicion_iva_id' => $data['condicion_iva_id'] ?: null,
             ]
         );
+
+        if ($this->terceroTieneComprobantes($tercero) && $this->identidadFiscalCambia($tercero, $data, $cleanCuit, $condicionIvaNombre, true)) {
+            return back()->withErrors([
+                'cuit' => 'No se pueden cambiar CUIT, razón social o domicilio fiscal de un tercero con comprobantes históricos. Conservá esa cuenta y creá una nueva para los datos corregidos.',
+            ])->withInput();
+        }
 
         $razonSocialAnterior = $tercero->razon_social;
         $tercero->update([
@@ -302,6 +313,13 @@ class TerceroAdminController extends Controller
         ]);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
+        $terceroActual = $cuenta->tercero()->first();
+        if ($terceroActual && $cleanCuit !== Tercero::soloDigitos($terceroActual->cuit) && ! Tercero::cuitValido($cleanCuit)) {
+            return back()->withErrors(['cuit' => 'El CUIT no tiene un dígito verificador válido.'])->withInput();
+        }
+        if (! $terceroActual && ! Tercero::cuitValido($cleanCuit)) {
+            return back()->withErrors(['cuit' => 'El CUIT no tiene un dígito verificador válido.'])->withInput();
+        }
 
         $condicionIvaNombre = $data['condicion_iva'];
         if ($data['condicion_iva_id'] ?? null) {
@@ -323,6 +341,16 @@ class TerceroAdminController extends Controller
             ]
         );
 
+        $identidadCambiada = ! $terceroActual
+            || (int) $terceroActual->id !== (int) $tercero->id
+            || $this->identidadFiscalCambia($tercero, $data, $cleanCuit, $condicionIvaNombre);
+        if ($identidadCambiada
+            && (($terceroActual && $this->terceroTieneComprobantes($terceroActual)) || $this->terceroTieneComprobantes($tercero))) {
+            return back()->withErrors([
+                'cuit' => 'La cuenta tiene comprobantes históricos. No se reasignó ni se cambió su identidad fiscal para preservar lo emitido; creá una cuenta nueva con el CUIT correcto y conservá esta cuenta para el historial.',
+            ])->withInput();
+        }
+
         $cuentaExistente = TerceroCuenta::query()
             ->where('empresa_id', (int) $data['empresa_id'])
             ->where('tercero_id', $tercero->id)
@@ -330,7 +358,9 @@ class TerceroAdminController extends Controller
             ->orderBy('id')
             ->first();
 
-        if ($cuentaExistente) {
+        if ($cuentaExistente
+            && ((int) $cuenta->empresa_id !== (int) $data['empresa_id']
+                || (int) $cuenta->tercero_id !== (int) $tercero->id)) {
             return back()->withErrors([
                 'cuit' => 'Ya existe otro cliente con este CUIT en la empresa (cuenta #'.$cuentaExistente->numero_cliente.'). Consolidá los duplicados antes de reasignar esta cuenta.',
             ])->withInput();
@@ -371,10 +401,10 @@ class TerceroAdminController extends Controller
         return back();
     }
 
-    public function destroy(TerceroCuenta $cuenta): RedirectResponse
+    public function destroy(Request $request, TerceroCuenta $cuenta): RedirectResponse
     {
         try {
-            $motivo = DB::transaction(function () use ($cuenta): ?string {
+            $resultado = DB::transaction(function () use ($request, $cuenta): ?array {
                 $cuenta = TerceroCuenta::query()->whereKey($cuenta->id)->lockForUpdate()->firstOrFail();
 
                 $usos = [];
@@ -398,7 +428,21 @@ class TerceroAdminController extends Controller
                 }
 
                 if ($usos !== []) {
-                    return 'No se puede eliminar: la cuenta tiene movimientos o registros asociados ('.implode(', ', $usos).'). Se conservó sin cambios.';
+                    if ($cuenta->activo) {
+                        $cuenta->update(['activo' => false]);
+                        AuditLog::query()->create([
+                            'user_id' => $request->user()->id,
+                            'action' => 'tercero_cuenta.desactivada_por_historial',
+                            'subject_type' => TerceroCuenta::class,
+                            'subject_id' => $cuenta->id,
+                            'context' => ['usos' => $usos],
+                        ]);
+                    }
+
+                    return [
+                        'tipo' => 'desactivada',
+                        'mensaje' => 'La cuenta se desactivó y su historial quedó conservado ('.implode(', ', $usos).').',
+                    ];
                 }
 
                 $tercero = $cuenta->tercero;
@@ -426,11 +470,39 @@ class TerceroAdminController extends Controller
             return back()->with('flash.error', 'No se pudo eliminar la cuenta porque tiene registros asociados.');
         }
 
-        if ($motivo !== null) {
-            return back()->with('flash.error', $motivo);
+        if ($resultado !== null) {
+            return back()->with('flash.success', $resultado['mensaje']);
         }
 
         return back()->with('flash.success', 'Cuenta de tercero eliminada.');
+    }
+
+    public function updateActivo(Request $request, TerceroCuenta $cuenta): RedirectResponse
+    {
+        $data = $request->validate(['activo' => ['required', 'boolean']]);
+        $activo = (bool) $data['activo'];
+
+        if ($activo && TerceroCuenta::query()
+            ->where('empresa_id', $cuenta->empresa_id)
+            ->where('tercero_id', $cuenta->tercero_id)
+            ->where('id', '!=', $cuenta->id)
+            ->where('activo', true)
+            ->exists()) {
+            return back()->withErrors([
+                'activo' => 'Ya hay otra cuenta activa para este CUIT en la empresa. Revisá los duplicados antes de reactivarla.',
+            ]);
+        }
+
+        $cuenta->update(['activo' => $activo]);
+        AuditLog::query()->create([
+            'user_id' => $request->user()->id,
+            'action' => $activo ? 'tercero_cuenta.activada' : 'tercero_cuenta.desactivada',
+            'subject_type' => TerceroCuenta::class,
+            'subject_id' => $cuenta->id,
+            'context' => ['empresa_id' => $cuenta->empresa_id, 'tercero_id' => $cuenta->tercero_id],
+        ]);
+
+        return back()->with('flash.success', $activo ? 'Cuenta de tercero activada.' : 'Cuenta de tercero desactivada. Se conserva su historial.');
     }
 
     public function lookupArcaCuit(Request $request, ArcaPersonaService $arca): JsonResponse
@@ -501,6 +573,8 @@ class TerceroAdminController extends Controller
 
         $query = TerceroCuenta::query()
             ->with('tercero:id,cuit,razon_social,empresa_facturadora_preferida_id')
+            ->where('activo', true)
+            ->where('activo', true)
             ->whereExists(function ($builder) {
                 $builder->selectRaw(1)
                     ->from('tercero_empresa')
@@ -552,5 +626,52 @@ class TerceroAdminController extends Controller
             $tercero->domicilio_fiscal = $domicilio ?: null;
             $tercero->save();
         }
+    }
+
+    private function terceroTieneComprobantes(Tercero $tercero): bool
+    {
+        $cuentaIds = $tercero->cuentas()->select('id');
+
+        return Comprobante::query()
+            ->where(fn ($query) => $query
+                ->whereIn('facturar_cuenta_id', $cuentaIds)
+                ->orWhereIn('entrega_cuenta_id', $cuentaIds))
+            ->exists();
+    }
+
+    private function identidadFiscalCambia(
+        Tercero $tercero,
+        array $data,
+        string $cuit,
+        ?string $condicionIva,
+        bool $preserveEmpty = false,
+    ): bool {
+        if (Tercero::soloDigitos($tercero->cuit) !== $cuit
+            || trim((string) $tercero->razon_social) !== trim((string) ($data['razon_social'] ?? ''))
+            || trim((string) ($tercero->condicion_iva ?? '')) !== trim((string) ($condicionIva ?? ''))
+            || (int) ($tercero->condicion_iva_id ?? 0) !== (int) ($data['condicion_iva_id'] ?? 0)) {
+            return true;
+        }
+
+        $domicilio = (array) ($tercero->domicilio_fiscal ?? []);
+        foreach ([
+            'calle' => 'direccion_fiscal',
+            'ciudad' => 'localidad_fiscal',
+            'provincia' => 'provincia_fiscal',
+            'codigo_postal' => 'codigo_postal_fiscal',
+        ] as $campo => $input) {
+            if (! array_key_exists($input, $data)) {
+                continue;
+            }
+            $nuevo = trim((string) ($data[$input] ?? ''));
+            if ($preserveEmpty && $nuevo === '') {
+                continue;
+            }
+            if (trim((string) ($domicilio[$campo] ?? '')) !== $nuevo) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

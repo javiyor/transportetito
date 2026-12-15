@@ -19,6 +19,7 @@ class FacturasListController extends Controller
     public function __invoke(Request $request)
     {
         $empresaId = (int) ($request->user()->current_empresa_id ?: 0);
+        abort_unless($empresaId > 0, 403);
         $zonaId = (int) ($request->query('zona_id') ?: 0);
         $zona = trim((string) ($request->query('zona') ?: ''));
         $localidad = trim((string) ($request->query('localidad') ?: ''));
@@ -29,11 +30,12 @@ class FacturasListController extends Controller
             $fecha = null;
         }
         $empresaFiltro = (int) ($request->query('empresa_id') ?: 0);
+        abort_if($empresaFiltro > 0 && $empresaFiltro !== $empresaId, 403);
 
-        $empresas = Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social']);
+        $empresas = Empresa::query()->whereKey($empresaId)->orderBy('razon_social')->get(['id', 'razon_social']);
 
         $zonas = Zona::query()
-            ->when($empresaFiltro > 0, fn ($q) => $q->where('empresa_id', $empresaFiltro))
+            ->where('empresa_id', $empresaId)
             ->where('activo', true)
             ->orderBy('nombre')
             ->get(['id', 'nombre']);
@@ -45,7 +47,7 @@ class FacturasListController extends Controller
             ->get(['id', 'nombre']);
 
         $localidades = TerceroCuenta::query()
-            ->when($empresaFiltro > 0, fn ($q) => $q->where('empresa_id', $empresaFiltro))
+            ->where('empresa_id', $empresaId)
             ->where(function ($query) {
                 $query->where(function ($query) {
                     $query->whereNotNull('localidad')->where('localidad', '!=', '');
@@ -72,6 +74,7 @@ class FacturasListController extends Controller
                 'pedidos.destinatarioCuenta:id,tercero_id,localidad,localidad_id',
                 'pedidos.destinatarioCuenta.localidadRel:id,nombre',
             ])
+            ->where('empresa_id', $empresaId)
             ->where('estado', 'emitida')
             ->where('disponible_para_hoja_ruta', true)
             ->where('tipo', 'not like', 'nota_credito%')

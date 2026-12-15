@@ -219,6 +219,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                             <div>
                                 <div class="text-[9px] uppercase tracking-wider text-gray-500">Saldo</div>
                                 <div class="font-mono font-medium text-gray-900">${{ formatNum(c.saldo) }}</div>
+                                <div v-if="form.desde || form.hasta" class="text-[9px] text-gray-500">Mov. período: ${{ formatNum(c.saldo_periodo) }}</div>
                             </div>
                             <div>
                                 <div class="text-[9px] uppercase tracking-wider text-gray-500">Vencido +30</div>
@@ -276,7 +277,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                     </td>
                                     <td class="px-1 py-1 text-[10px] text-gray-700 max-w-[90px] truncate">{{ c.localidad || 'Sin ciudad' }}</td>
                                     <td class="px-1 py-1 text-[10px] text-gray-700 max-w-[80px] truncate">{{ c.cobrador || '-' }}</td>
-                                    <td class="px-1 py-1 text-[10px] text-gray-700 font-mono text-right">${{ formatNum(c.saldo) }}</td>
+                                    <td class="px-1 py-1 text-[10px] text-gray-700 font-mono text-right">${{ formatNum(c.saldo) }}<div v-if="form.desde || form.hasta" class="text-[9px] text-gray-500">Período: ${{ formatNum(c.saldo_periodo) }}</div></td>
                                     <td class="px-1 py-1 text-[10px] font-mono font-medium text-right" :class="c.vencido_30 > 0 ? 'text-red-700' : 'text-gray-700'">
                                         <span v-if="c.vencido_30 > 0" class="inline-flex items-center rounded-full bg-red-100 px-1 py-0 text-[10px] font-medium text-red-800">${{ formatNum(c.vencido_30) }}</span>
                                         <span v-else>${{ formatNum(0) }}</span>

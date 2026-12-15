@@ -28,29 +28,29 @@ class LibroMayorController extends Controller
         $saldo = null;
 
         if ($cuentaId) {
-            $cuentaSeleccionada = CuentaContable::query()->findOrFail($cuentaId);
+            $cuentaSeleccionada = CuentaContable::query()
+                ->where('empresa_id', $empresaId)
+                ->findOrFail($cuentaId);
 
-            $query = AsientoLinea::query()
-                ->with(['asiento', 'terceroCuenta.tercero'])
-                ->where('cuenta_contable_id', $cuentaId);
+            $base = fn () => AsientoLinea::query()
+                ->where('cuenta_contable_id', $cuentaSeleccionada->id)
+                ->whereHas('asiento', fn ($q) => $q->where('empresa_id', $empresaId));
+            $fechaDesde = $request->query('fecha_desde');
+            $fechaHasta = $request->query('fecha_hasta');
+            $query = $base()->with(['asiento', 'terceroCuenta.tercero']);
 
-            if ($fechaDesde = $request->query('fecha_desde')) {
-                $query->whereHas('asiento', fn ($q) => $q->whereDate('fecha', '>=', $fechaDesde));
+            if ($fechaDesde) {
+                $query->whereHas('asiento', fn ($q) => $q->where('empresa_id', $empresaId)->whereDate('fecha', '>=', $fechaDesde));
             }
-            if ($fechaHasta = $request->query('fecha_hasta')) {
-                $query->whereHas('asiento', fn ($q) => $q->whereDate('fecha', '<=', $fechaHasta));
+            if ($fechaHasta) {
+                $query->whereHas('asiento', fn ($q) => $q->where('empresa_id', $empresaId)->whereDate('fecha', '<=', $fechaHasta));
             }
 
-            $totalDebe = round((float) AsientoLinea::query()
-                ->where('cuenta_contable_id', $cuentaId)
-                ->when($fechaDesde, fn ($q) => $q->whereHas('asiento', fn ($qq) => $qq->whereDate('fecha', '>=', $fechaDesde)))
-                ->when($fechaHasta, fn ($q) => $q->whereHas('asiento', fn ($qq) => $qq->whereDate('fecha', '<=', $fechaHasta)))
-                ->sum('debe'), 2);
-            $totalHaber = round((float) AsientoLinea::query()
-                ->where('cuenta_contable_id', $cuentaId)
-                ->when($fechaDesde, fn ($q) => $q->whereHas('asiento', fn ($qq) => $qq->whereDate('fecha', '>=', $fechaDesde)))
-                ->when($fechaHasta, fn ($q) => $q->whereHas('asiento', fn ($qq) => $qq->whereDate('fecha', '<=', $fechaHasta)))
-                ->sum('haber'), 2);
+            $totalesQuery = $base()
+                ->when($fechaDesde, fn ($q) => $q->whereHas('asiento', fn ($qq) => $qq->where('empresa_id', $empresaId)->whereDate('fecha', '>=', $fechaDesde)))
+                ->when($fechaHasta, fn ($q) => $q->whereHas('asiento', fn ($qq) => $qq->where('empresa_id', $empresaId)->whereDate('fecha', '<=', $fechaHasta)));
+            $totalDebe = round((float) (clone $totalesQuery)->sum('debe'), 2);
+            $totalHaber = round((float) (clone $totalesQuery)->sum('haber'), 2);
 
             $movimientos = $query->orderBy('id')->paginate(30)->withQueryString();
 

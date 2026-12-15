@@ -8,6 +8,8 @@ use App\Models\Deposito;
 use App\Models\HojaRuta;
 use App\Models\HojaRutaItem;
 use App\Models\TerceroCuenta;
+use App\Models\User;
+use App\Models\Vehiculo;
 use App\Models\Zona;
 use App\Services\Cobranzas\ContrarreembolsoService;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +28,7 @@ class HojaRutaStoreController extends Controller
             'zona_nombre' => ['required', 'string', 'max:255'],
             'chofer_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'comprobante_ids' => ['required', 'array', 'min:1'],
-            'comprobante_ids.*' => ['integer', 'exists:comprobantes,id'],
+            'comprobante_ids.*' => ['integer', 'distinct', 'exists:comprobantes,id'],
         ]);
 
         $orderedIds = array_values($data['comprobante_ids']);
@@ -36,6 +38,12 @@ class HojaRutaStoreController extends Controller
             ->get()
             ->keyBy('id');
         $comprobantes = collect($orderedIds)->map(fn ($id) => $comprobantesById->get($id))->filter()->values();
+        if ($comprobantes->count() !== count(array_unique($orderedIds))) {
+            return back()->withErrors(['comprobante_ids' => 'Uno o más comprobantes seleccionados ya no están disponibles.']);
+        }
+        if ($comprobantes->contains(fn (Comprobante $comprobante) => (int) $comprobante->empresa_id !== $empresaId)) {
+            return back()->withErrors(['comprobante_ids' => 'Todos los comprobantes de una hoja deben pertenecer a la empresa activa. Cambiá la empresa seleccionada y volvé a intentar.']);
+        }
 
         $depositosReceptores = $comprobantes->flatMap(function (Comprobante $comprobante) {
             if ($comprobante->pedidos->isEmpty()) {
@@ -61,6 +69,18 @@ class HojaRutaStoreController extends Controller
 
         if (! $depositoId) {
             return back()->withErrors(['comprobante_ids' => 'No hay un depósito receptor configurado para esta empresa.']);
+        }
+
+        if (! empty($data['vehiculo_id']) && ! Vehiculo::query()
+            ->where('empresa_id', $empresaId)
+            ->where('activo', true)
+            ->whereKey($data['vehiculo_id'])
+            ->exists()) {
+            return back()->withErrors(['vehiculo_id' => 'El vehículo debe estar activo y pertenecer a la empresa seleccionada.']);
+        }
+
+        if (! empty($data['chofer_user_id']) && ! User::query()->role('chofer')->whereKey($data['chofer_user_id'])->exists()) {
+            return back()->withErrors(['chofer_user_id' => 'El usuario seleccionado no tiene el rol de chofer.']);
         }
 
         $deposito = Deposito::query()->where('empresa_id', $empresaId)->find((int) $depositoId);

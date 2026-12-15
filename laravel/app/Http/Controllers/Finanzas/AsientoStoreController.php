@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AsientoContable;
 use App\Models\CuentaContable;
 use App\Models\MovimientoBancario;
+use App\Models\TerceroCuenta;
 use App\Models\Banco;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,11 +41,21 @@ class AsientoStoreController extends Controller
             ->where('empresa_id', $empresaId)
             ->whereIn('id', $cuentaIds)
             ->where('activo', true)
+            ->where('contabilizable', true)
             ->pluck('id')->all();
 
         $invalidas = $cuentaIds->diff($cuentasValidas);
         if ($invalidas->isNotEmpty()) {
-            return back()->withErrors(['lineas' => 'Alguna cuenta no pertenece a la empresa o no está activa.'])->withInput();
+            return back()->withErrors(['lineas' => 'Alguna cuenta no pertenece a la empresa, no está activa o no es imputable.'])->withInput();
+        }
+
+        $terceroCuentaIds = collect($data['lineas'])->pluck('tercero_cuenta_id')->filter()->unique()->values();
+        $tercerosValidos = TerceroCuenta::query()
+            ->where('empresa_id', $empresaId)
+            ->whereIn('id', $terceroCuentaIds)
+            ->pluck('id');
+        if ($terceroCuentaIds->diff($tercerosValidos)->isNotEmpty()) {
+            return back()->withErrors(['lineas' => 'Alguna cuenta corriente de tercero no pertenece a la empresa activa.'])->withInput();
         }
 
         $cuentasPorId = CuentaContable::query()->whereIn('id', $cuentaIds)->get(['id', 'codigo_completo', 'codigo'])->keyBy('id');
