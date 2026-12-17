@@ -62,4 +62,5 @@ class CargaDirectaClienteUpdateController extends Controller
 
         return back()->with('flash.success', 'Datos del cliente actualizados.');
     }
+
 }

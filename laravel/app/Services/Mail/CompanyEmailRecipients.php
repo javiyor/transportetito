@@ -20,23 +20,26 @@ class CompanyEmailRecipients
             return [];
         }
 
-        return collect(preg_split('/[,;\r\n]+/', (string) $empresa->{$field}) ?: [])
-            ->map(fn (string $email) => trim($email))
-            ->filter(fn (string $email) => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)
-            ->unique(fn (string $email) => mb_strtolower($email))
-            ->values()
-            ->all();
+        return EmailAddressList::parse((string) $empresa->{$field});
     }
 
-    public function resolve(Empresa $empresa, string $documentType, ?string $fallback = null): array
+    public function resolve(Empresa $empresa, string $documentType, string|array|null $fallback = null): array
+    {
+        $fallbackEmails = EmailAddressList::parse(is_array($fallback) ? implode(',', $fallback) : $fallback);
+        if ($fallbackEmails !== []) {
+            return $fallbackEmails;
+        }
+
+        return $this->configured($empresa, $documentType);
+    }
+
+    public function resolveForCompany(Empresa $empresa, string $documentType, ?string $fallback = null): array
     {
         $configured = $this->configured($empresa, $documentType);
         if ($configured !== []) {
             return $configured;
         }
 
-        $fallback = trim((string) $fallback);
-
-        return filter_var($fallback, FILTER_VALIDATE_EMAIL) !== false ? [$fallback] : [];
+        return EmailAddressList::parse($fallback);
     }
 }

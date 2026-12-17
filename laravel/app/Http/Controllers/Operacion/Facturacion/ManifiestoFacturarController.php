@@ -456,7 +456,7 @@ class ManifiestoFacturarController extends Controller
                 ->whereIn('id', $comprobanteIds)
                 ->get()
                 ->each(function (Comprobante $comprobante) use ($mailer, &$emailsEnviados, &$emailsPendientes, &$emailsFallidos) {
-                    $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->email);
+                    $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->emailAddressesFor('facturas') ?? []);
                     if ($emails === []) {
                         return;
                     }

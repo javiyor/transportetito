@@ -244,7 +244,7 @@ class ComprobanteIndexController extends Controller
                 'comprobante_origen_numero' => $comprobante->comprobanteOrigen?->arca_punto_venta && $comprobante->comprobanteOrigen?->arca_numero
                     ? ((int) $comprobante->comprobanteOrigen->arca_punto_venta).'-'.str_pad((string) $comprobante->comprobanteOrigen->arca_numero, 8, '0', STR_PAD_LEFT)
                     : ($comprobante->comprobanteOrigen?->numero_interno ? '#'.$comprobante->comprobanteOrigen->numero_interno : null),
-                'email_facturacion' => $comprobante->facturarCuenta?->email,
+                'email_facturacion' => $comprobante->facturarCuenta?->emails_facturas ?: $comprobante->facturarCuenta?->email,
                 'puede_enviar_email' => (int) $comprobante->empresa_id === $empresaId
                     && $comprobante->estado === 'emitida'
                     && (! $comprobante->requiere_autorizacion_arca || (bool) $comprobante->arca_cae),

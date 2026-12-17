@@ -37,7 +37,7 @@ class CargaDirectaCreateController extends Controller
                 'provincia:id,nombre',
             ])
             ->orderBy('nombre_cuenta')
-            ->get(['id', 'tercero_id', 'nombre_cuenta', 'direccion', 'direccion_entrega', 'localidad', 'provincia_id', 'barrio', 'cp', 'telefono', 'email']);
+            ->get(['id', 'tercero_id', 'nombre_cuenta', 'direccion', 'direccion_entrega', 'localidad', 'provincia_id', 'barrio', 'cp', 'telefono', 'email', 'emails_facturas']);
 
         $tarifaDefaults = TarifaResolver::DEFAULTS;
 

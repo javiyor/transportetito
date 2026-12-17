@@ -118,6 +118,10 @@ const form = useForm({
     localidad_id: '',
     telefono: '',
     email: '',
+    emails_facturas: '',
+    emails_recibos: '',
+    emails_hojas_ruta: '',
+    emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
     cobrador_user_id: '',
     es_cliente: props.tipoInicial === 'cliente' || !props.tipoInicial,
@@ -151,7 +155,7 @@ watch(() => editForm.es_proveedor, (val) => {
 const submit = () => {
     form.post(route('admin.terceros.store'), {
         preserveScroll: true,
-        onSuccess: () => form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id'),
+        onSuccess: () => form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id'),
     });
 };
 
@@ -176,6 +180,10 @@ const editForm = useForm({
     localidad_id: '',
     telefono: '',
     email: '',
+    emails_facturas: '',
+    emails_recibos: '',
+    emails_hojas_ruta: '',
+    emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
     cobrador_user_id: '',
     es_cliente: false,
@@ -203,6 +211,10 @@ const openEdit = (c) => {
     editForm.localidad_id = c.localidad_id || '';
     editForm.telefono = c.telefono || '';
     editForm.email = c.email || '';
+    editForm.emails_facturas = c.emails_facturas || '';
+    editForm.emails_recibos = c.emails_recibos || '';
+    editForm.emails_hojas_ruta = c.emails_hojas_ruta || '';
+    editForm.emails_pre_recibos = c.emails_pre_recibos || '';
     editForm.enviar_comprobantes_por_email = !!c.enviar_comprobantes_por_email;
     editForm.cobrador_user_id = c.cobrador_user_id || '';
     editForm.es_cliente = !!c.es_cliente;
@@ -372,9 +384,34 @@ const localidadNombre = (c) => {
                     </div>
 
                     <div>
-                        <InputLabel value="Email comprobantes" />
+                        <InputLabel value="Email general (opcional)" />
                         <TextInput v-model="form.email" type="email" class="mt-1 block w-full" />
                         <InputError class="mt-1" :message="form.errors.email" />
+                    </div>
+
+                    <div class="sm:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-gray-200 p-3">
+                        <div class="sm:col-span-2 text-sm font-medium text-gray-800">Emails por tipo de comprobante</div>
+                        <div>
+                            <InputLabel value="Facturas" />
+                            <TextInput v-model="form.emails_facturas" type="text" class="mt-1 block w-full" placeholder="factura@cliente.com" />
+                            <InputError class="mt-1" :message="form.errors.emails_facturas" />
+                        </div>
+                        <div>
+                            <InputLabel value="Recibos / estado de cuenta" />
+                            <TextInput v-model="form.emails_recibos" type="text" class="mt-1 block w-full" placeholder="finanzas@cliente.com" />
+                            <InputError class="mt-1" :message="form.errors.emails_recibos" />
+                        </div>
+                        <div>
+                            <InputLabel value="Hojas de ruta" />
+                            <TextInput v-model="form.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="logistica@cliente.com" />
+                            <InputError class="mt-1" :message="form.errors.emails_hojas_ruta" />
+                        </div>
+                        <div>
+                            <InputLabel value="Pre-recibos" />
+                            <TextInput v-model="form.emails_pre_recibos" type="text" class="mt-1 block w-full" placeholder="pre-recibos@cliente.com" />
+                            <InputError class="mt-1" :message="form.errors.emails_pre_recibos" />
+                        </div>
+                        <p class="sm:col-span-2 text-xs text-gray-500">Cada dirección se usa solo para su tipo de envío. Podés indicar varios emails por tipo, separados por coma o punto y coma. Si un campo queda vacío, se usa el email general.</p>
                     </div>
 
                     <div v-if="cobradores?.length">
@@ -515,7 +552,7 @@ const localidadNombre = (c) => {
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Prov</th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ciudad</th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Barrio</th>
-                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Emails</th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Teléfono</th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cobrador</th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Flags</th>
@@ -542,7 +579,13 @@ const localidadNombre = (c) => {
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ provinciaNombre(c.provincia_id) || '-' }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ localidadNombre(c) }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.barrio || '-' }}</td>
-                                <td class="px-3 py-2 text-xs text-gray-700">{{ c.email || '-' }}</td>
+                                <td class="px-3 py-2 text-xs text-gray-700">
+                                    <div v-if="c.emails_facturas"><strong>Facturas:</strong> {{ c.emails_facturas }}</div>
+                                    <div v-if="c.emails_recibos"><strong>Recibos:</strong> {{ c.emails_recibos }}</div>
+                                    <div v-if="c.emails_hojas_ruta"><strong>Hojas de ruta:</strong> {{ c.emails_hojas_ruta }}</div>
+                                    <div v-if="c.emails_pre_recibos"><strong>Pre-recibos:</strong> {{ c.emails_pre_recibos }}</div>
+                                    <span v-if="!c.emails_facturas && !c.emails_recibos && !c.emails_hojas_ruta && !c.emails_pre_recibos">{{ c.email || '-' }}</span>
+                                </td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.telefono || '-' }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.cobrador_user?.name || '-' }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">
@@ -664,9 +707,33 @@ const localidadNombre = (c) => {
                             <InputError class="mt-1" :message="editForm.errors.barrio" />
                         </div>
                         <div>
-                            <InputLabel value="Email comprobantes" />
+                            <InputLabel value="Email general (opcional)" />
                             <TextInput v-model="editForm.email" type="email" class="mt-1 block w-full" />
                             <InputError class="mt-1" :message="editForm.errors.email" />
+                        </div>
+                        <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-gray-200 p-3">
+                            <div class="sm:col-span-2 text-sm font-medium text-gray-800">Emails por tipo de comprobante</div>
+                            <div>
+                                <InputLabel value="Facturas" />
+                                <TextInput v-model="editForm.emails_facturas" type="text" class="mt-1 block w-full" placeholder="factura@cliente.com" />
+                                <InputError class="mt-1" :message="editForm.errors.emails_facturas" />
+                            </div>
+                            <div>
+                                <InputLabel value="Recibos / estado de cuenta" />
+                                <TextInput v-model="editForm.emails_recibos" type="text" class="mt-1 block w-full" placeholder="finanzas@cliente.com" />
+                                <InputError class="mt-1" :message="editForm.errors.emails_recibos" />
+                            </div>
+                            <div>
+                                <InputLabel value="Hojas de ruta" />
+                                <TextInput v-model="editForm.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="logistica@cliente.com" />
+                                <InputError class="mt-1" :message="editForm.errors.emails_hojas_ruta" />
+                            </div>
+                            <div>
+                                <InputLabel value="Pre-recibos" />
+                                <TextInput v-model="editForm.emails_pre_recibos" type="text" class="mt-1 block w-full" placeholder="pre-recibos@cliente.com" />
+                                <InputError class="mt-1" :message="editForm.errors.emails_pre_recibos" />
+                            </div>
+                            <p class="sm:col-span-2 text-xs text-gray-500">Cada dirección se usa solo para su tipo de envío. Podés indicar varios emails por tipo, separados por coma o punto y coma. Si un campo queda vacío, se usa el email general.</p>
                         </div>
                         <div v-if="cobradores?.length">
                             <InputLabel value="Cobrador" />

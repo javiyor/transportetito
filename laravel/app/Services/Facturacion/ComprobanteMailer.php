@@ -6,6 +6,7 @@ use App\Mail\ComprobanteEmitidoMail;
 use App\Models\Comprobante;
 use App\Services\Arca\ArcaQrService;
 use App\Services\Mail\CompanyEmailRecipients;
+use App\Services\Mail\EmailAddressList;
 use App\Services\Mail\MailConfigurationService;
 use App\Services\Mail\MailDeliveryPreferences;
 use Illuminate\Support\Facades\Log;
@@ -33,13 +34,13 @@ class ComprobanteMailer
         $configuredRecipients = $comprobante->empresa
             ? $this->emailRecipients->configured($comprobante->empresa, 'facturas')
             : [];
-        if ($configuredRecipients === [] && (! $cuenta?->enviar_comprobantes_por_email || ! $cuenta?->email)) {
+        if ($configuredRecipients === [] && (! $cuenta?->enviar_comprobantes_por_email || $cuenta?->emailAddressesFor('facturas') === [])) {
             return;
         }
 
         $this->enviarAutomaticamenteA(
             $comprobante,
-            $this->recipientsFor($comprobante, 'facturas', $cuenta?->email),
+            $this->recipientsFor($comprobante, 'facturas', $cuenta?->emailAddressesFor('facturas') ?? []),
         );
     }
 
@@ -57,13 +58,13 @@ class ComprobanteMailer
         return $this->enviarA($comprobante, $email);
     }
 
-    public function recipientsFor(Comprobante $comprobante, string $documentType, ?string $fallback = null): array
+    public function recipientsFor(Comprobante $comprobante, string $documentType, string|array|null $fallback = null): array
     {
         $comprobante->loadMissing('empresa');
 
         return $comprobante->empresa
             ? $this->emailRecipients->resolve($comprobante->empresa, $documentType, $fallback)
-            : (filter_var(trim((string) $fallback), FILTER_VALIDATE_EMAIL) ? [trim((string) $fallback)] : []);
+            : EmailAddressList::parse(is_array($fallback) ? implode(',', $fallback) : $fallback);
     }
 
     public function enviarA(Comprobante $comprobante, string|array $email): bool

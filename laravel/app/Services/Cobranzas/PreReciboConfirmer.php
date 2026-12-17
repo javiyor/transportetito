@@ -167,7 +167,7 @@ class PreReciboConfirmer
         try {
             $recibo->loadMissing(['cuenta.tercero:id,razon_social,cuit', 'empresa']);
             $emails = $recibo->empresa
-                ? $this->emailRecipients->resolve($recibo->empresa, 'pre_recibos', $recibo->cuenta?->email)
+                ? $this->emailRecipients->resolve($recibo->empresa, 'pre_recibos', $recibo->cuenta?->emailAddressesFor('pre_recibos') ?? [])
                 : [];
             if ($emails !== []) {
                 Mail::to($emails)->send(new ReciboConfirmadoMail($recibo));

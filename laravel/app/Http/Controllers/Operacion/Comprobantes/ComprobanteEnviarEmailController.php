@@ -20,7 +20,7 @@ class ComprobanteEnviarEmailController extends Controller
         }
 
         $comprobante->load('facturarCuenta');
-        $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->email);
+        $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->emailAddressesFor('facturas') ?? []);
 
         if ($emails === []) {
             return back()->with('flash.error', 'No hay destinatarios de email configurados para este comprobante.');

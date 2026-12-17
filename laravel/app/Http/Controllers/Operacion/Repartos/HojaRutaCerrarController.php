@@ -11,6 +11,7 @@ use App\Models\PreRecibo;
 use App\Models\PreReciboAplicacion;
 use App\Models\PreReciboItem;
 use App\Services\Mail\CompanyEmailRecipients;
+use App\Services\Mail\EmailAddressList;
 use App\Services\Mail\MailDeliveryPreferences;
 use App\Services\Moneda\TipoCambioResolver;
 use App\Services\WhatsApp\WhatsAppClient;
@@ -153,7 +154,7 @@ class HojaRutaCerrarController extends Controller
             $this->enviarNotificaciones(
                 $hoja,
                 $mailPreferences->enabled('auto_send_delivery_sheets'),
-                $emailRecipients->resolve($empresa, 'hojas_ruta', $empresa->email),
+                $emailRecipients->resolveForCompany($empresa, 'hojas_ruta', $empresa->email),
                 $emailRecipients->configured($empresa, 'hojas_ruta'),
             );
         }
@@ -186,7 +187,7 @@ class HojaRutaCerrarController extends Controller
         }
 
         $hoja->load(['items' => function ($q) {
-            $q->with('entregaCuenta:id,email,whatsapp_numero,tercero_id');
+            $q->with('entregaCuenta:id,email,emails_hojas_ruta,whatsapp_numero,tercero_id');
             $q->with('entregaCuenta.tercero:id,razon_social');
         }]);
 
@@ -197,10 +198,10 @@ class HojaRutaCerrarController extends Controller
                 continue;
             }
 
-            $toEmail = $item->email_contacto ?: $item->entregaCuenta?->email;
-            $emailsEntrega = $emailsHojaRuta !== []
-                ? $emailsHojaRuta
-                : (filter_var(trim((string) $toEmail), FILTER_VALIDATE_EMAIL) ? [trim((string) $toEmail)] : []);
+            $emailsCuenta = $item->email_contacto
+                ? EmailAddressList::parse($item->email_contacto)
+                : ($item->entregaCuenta?->emailAddressesFor('hojas_ruta') ?? []);
+            $emailsEntrega = $emailsCuenta !== [] ? $emailsCuenta : $emailsHojaRuta;
             $toWhatsapp = $item->entregaCuenta?->whatsapp_numero;
 
             $itemResult = ['item_id' => $item->id, 'email' => false, 'whatsapp' => false];

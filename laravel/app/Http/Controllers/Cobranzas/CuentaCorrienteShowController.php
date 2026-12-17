@@ -246,8 +246,8 @@ class CuentaCorrienteShowController extends Controller
             'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
             'mailPreferences' => $mailPreferences->defaults(),
             'receiptEmailAvailable' => $cuenta->empresa
-                ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->email) !== []
-                : filter_var((string) $cuenta->email, FILTER_VALIDATE_EMAIL) !== false,
+                ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->emailAddressesFor('recibos')) !== []
+                : $cuenta->emailAddressesFor('recibos') !== [],
             'returnTo' => $returnUrl->resolve($request, route('cobranzas.ctacte.index')),
         ]);
     }

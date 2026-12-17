@@ -13,18 +13,21 @@ use App\Models\TerceroEmpresa;
 use App\Models\User;
 use App\Models\Zona;
 use App\Services\Arca\ArcaPersonaService;
+use App\Services\Mail\EmailAddressList;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Database\QueryException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class TerceroAdminController extends Controller
 {
+    private const EMAIL_FIELDS = ['emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos'];
+
     public function index(Request $request)
     {
         $empresaId = (int) ($request->query('empresa_id') ?: $request->user()->current_empresa_id ?: 0);
@@ -78,6 +81,10 @@ class TerceroAdminController extends Controller
             'tercero_cuentas.localidad_id',
             'tercero_cuentas.zona_id',
             'tercero_cuentas.email',
+            'tercero_cuentas.emails_facturas',
+            'tercero_cuentas.emails_recibos',
+            'tercero_cuentas.emails_hojas_ruta',
+            'tercero_cuentas.emails_pre_recibos',
             'tercero_cuentas.enviar_comprobantes_por_email',
             'tercero_cuentas.cobrador_user_id',
             'tercero_cuentas.cuenta_contable_proveedor_id',
@@ -159,6 +166,10 @@ class TerceroAdminController extends Controller
             'localidad_id' => ['nullable', 'integer', 'exists:localidades,id'],
             'telefono' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],
+            'emails_facturas' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_hojas_ruta' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'enviar_comprobantes_por_email' => ['sometimes', 'boolean'],
             'cobrador_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'es_cliente' => ['required', 'boolean'],
@@ -167,6 +178,7 @@ class TerceroAdminController extends Controller
         ]);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
+        $emailLists = $this->normalizarEmailsDocumento($data);
 
         $condicionIvaNombre = $data['condicion_iva'];
         if ($data['condicion_iva_id'] ?? null) {
@@ -197,7 +209,7 @@ class TerceroAdminController extends Controller
         $this->syncDomicilioFiscal($tercero, $data, preserveEmpty: true);
         $tercero->syncAccountNamesWithLegalName($razonSocialAnterior);
 
-        $cuenta = DB::transaction(function () use ($data, $tercero, $cuentaContableProveedorId) {
+        $cuenta = DB::transaction(function () use ($data, $tercero, $cuentaContableProveedorId, $emailLists) {
             // Serialize additions for this CUIT so parallel requests reuse one account per company.
             Tercero::query()->whereKey($tercero->id)->lockForUpdate()->firstOrFail();
 
@@ -238,6 +250,7 @@ class TerceroAdminController extends Controller
                 'localidad_id' => $data['localidad_id'] ?: null,
                 'telefono' => $data['telefono'] ?: null,
                 'email' => $data['email'] ?: null,
+                ...$emailLists,
                 'enviar_comprobantes_por_email' => (bool) ($data['enviar_comprobantes_por_email'] ?? false),
                 'cobrador_user_id' => $data['cobrador_user_id'] ? (int) $data['cobrador_user_id'] : null,
                 'cuenta_contable_proveedor_id' => $cuentaContableProveedorId,
@@ -257,6 +270,7 @@ class TerceroAdminController extends Controller
             'localidad_id' => $data['localidad_id'] ?: $cuenta->localidad_id,
             'telefono' => $data['telefono'] ?: $cuenta->telefono,
             'email' => $data['email'] ?: $cuenta->email,
+            ...array_filter($emailLists, fn ($emails) => $emails !== null),
             'enviar_comprobantes_por_email' => (bool) ($data['enviar_comprobantes_por_email'] ?? $cuenta->enviar_comprobantes_por_email),
             'cobrador_user_id' => isset($data['cobrador_user_id']) ? (int) $data['cobrador_user_id'] : $cuenta->cobrador_user_id,
             'cuenta_contable_proveedor_id' => $cuentaContableProveedorId ?? $cuenta->cuenta_contable_proveedor_id,
@@ -294,6 +308,10 @@ class TerceroAdminController extends Controller
             'localidad_id' => ['nullable', 'integer', 'exists:localidades,id'],
             'telefono' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],
+            'emails_facturas' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_hojas_ruta' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'enviar_comprobantes_por_email' => ['sometimes', 'boolean'],
             'cobrador_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'es_cliente' => ['required', 'boolean'],
@@ -302,6 +320,7 @@ class TerceroAdminController extends Controller
         ]);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
+        $emailLists = $this->normalizarEmailsDocumento($data);
 
         $condicionIvaNombre = $data['condicion_iva'];
         if ($data['condicion_iva_id'] ?? null) {
@@ -358,6 +377,7 @@ class TerceroAdminController extends Controller
             'localidad_id' => $data['localidad_id'] ?: null,
             'telefono' => $data['telefono'] ?: null,
             'email' => $data['email'] ?: null,
+            ...$emailLists,
             'enviar_comprobantes_por_email' => (bool) ($data['enviar_comprobantes_por_email'] ?? false),
             'cobrador_user_id' => $data['cobrador_user_id'] ? (int) $data['cobrador_user_id'] : null,
             'cuenta_contable_proveedor_id' => $cuentaContableProveedorId,
@@ -552,5 +572,24 @@ class TerceroAdminController extends Controller
             $tercero->domicilio_fiscal = $domicilio ?: null;
             $tercero->save();
         }
+    }
+
+    private function emailListRule(): \Closure
+    {
+        return static function (string $attribute, mixed $value, \Closure $fail): void {
+            if (! EmailAddressList::isValid((string) $value)) {
+                $fail('Ingresá direcciones de email válidas separadas por coma o punto y coma.');
+            }
+        };
+    }
+
+    private function normalizarEmailsDocumento(array $data): array
+    {
+        $emails = [];
+        foreach (self::EMAIL_FIELDS as $field) {
+            $emails[$field] = EmailAddressList::normalize($data[$field] ?? null);
+        }
+
+        return $emails;
     }
 }

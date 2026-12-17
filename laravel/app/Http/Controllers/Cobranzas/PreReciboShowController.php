@@ -31,7 +31,7 @@ class PreReciboShowController extends Controller
             'receiptEmailAvailable' => $emailRecipients->resolve(
                 Empresa::query()->findOrFail($preRecibo->empresa_id),
                 'pre_recibos',
-                $preRecibo->cuenta?->email,
+                $preRecibo->cuenta?->emailAddressesFor('pre_recibos') ?? [],
             ) !== [],
         ]);
     }

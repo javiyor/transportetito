@@ -355,7 +355,7 @@ class CargaDirectaStoreController extends Controller
         }
 
         $comprobante->load(['facturarCuenta', 'empresa']);
-        $emailDestinatarios = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->email);
+        $emailDestinatarios = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->emailAddressesFor('facturas') ?? []);
         $emailDestino = implode(', ', $emailDestinatarios);
         $emailSolicitado = $emailDestinatarios !== [];
         $emailResultado = null;

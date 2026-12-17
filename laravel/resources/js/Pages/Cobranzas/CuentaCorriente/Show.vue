@@ -427,7 +427,7 @@ const formatNum = (n) => {
                     <a v-if="roles.includes('admin')" :href="route('admin.bancos.index')" target="_blank" rel="noopener"><SecondaryButton>Bancos</SecondaryButton></a>
                     <a :href="route('cobranzas.ctacte.print', { cuenta: cuenta.id, tipo: 'pendientes' })" target="_blank" rel="noopener"><SecondaryButton>Imprimir pendientes</SecondaryButton></a>
                     <a :href="route('cobranzas.ctacte.print', { cuenta: cuenta.id, tipo: 'movimientos' })" target="_blank" rel="noopener"><SecondaryButton>Imprimir movimientos</SecondaryButton></a>
-                    <PrimaryButton :disabled="!cuenta.email || emailPendientesForm.processing" :title="cuenta.email ? `Enviar a ${cuenta.email}` : 'La cuenta no tiene email cargado'" @click="enviarPendientesPorEmail">
+                    <PrimaryButton :disabled="!cuenta.email && !cuenta.emails_recibos || emailPendientesForm.processing" :title="cuenta.emails_recibos || cuenta.email ? `Enviar a ${cuenta.emails_recibos || cuenta.email}` : 'La cuenta no tiene email cargado'" @click="enviarPendientesPorEmail">
                         {{ emailPendientesForm.processing ? 'Enviando...' : 'Enviar pendientes por email' }}
                     </PrimaryButton>
                     <Link :href="returnTo"><SecondaryButton>Volver</SecondaryButton></Link>
@@ -813,7 +813,7 @@ const formatNum = (n) => {
             <template #title>Vista previa del email</template>
             <template #content>
                 <div class="space-y-3">
-                    <p class="text-sm text-gray-700">Se enviará a <strong>{{ cuenta.email }}</strong> el listado de documentos pendientes y créditos disponibles.</p>
+                    <p class="text-sm text-gray-700">Se enviará a <strong>{{ cuenta.emails_recibos || cuenta.email }}</strong> el listado de documentos pendientes y créditos disponibles.</p>
                     <div v-if="comprobantesPendientes.length" class="max-h-72 overflow-auto rounded border border-gray-200">
                         <table class="min-w-full divide-y divide-gray-200 text-xs">
                             <thead class="sticky top-0 bg-gray-50">
@@ -853,7 +853,7 @@ const formatNum = (n) => {
             </template>
             <template #footer>
                 <SecondaryButton :disabled="emailPendientesForm.processing" @click="emailPreviewOpen = false">Cancelar</SecondaryButton>
-                <PrimaryButton class="ms-3" :disabled="emailPendientesForm.processing || !cuenta.email" @click="confirmarEnvioPendientes">
+                <PrimaryButton class="ms-3" :disabled="emailPendientesForm.processing || (!cuenta.email && !cuenta.emails_recibos)" @click="confirmarEnvioPendientes">
                     {{ emailPendientesForm.processing ? 'Enviando...' : 'Confirmar y enviar' }}
                 </PrimaryButton>
             </template>

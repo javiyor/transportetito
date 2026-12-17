@@ -861,7 +861,7 @@ const confirmarActualizacionArca = () => {
                     </div>
 
                     <div v-if="cuentaFacturada" class="rounded border px-2 py-1 text-[11px]" :class="cuentaFacturada.email ? 'border-green-100 bg-green-50 text-gray-600' : 'border-amber-200 bg-amber-50 text-amber-800'">
-                        <span v-if="cuentaFacturada.email">Email de facturación: {{ cuentaFacturada.email }}</span>
+                        <span v-if="cuentaFacturada.emails_facturas || cuentaFacturada.email">Email de facturación: {{ cuentaFacturada.emails_facturas || cuentaFacturada.email }}</span>
                         <span v-else>⚠ Cliente sin correo electrónico registrado.</span>
                     </div>
 
@@ -1103,7 +1103,7 @@ const confirmarActualizacionArca = () => {
                             <InputError :message="cuentaEditForm.errors.condicion_iva_id" class="mt-1" />
                         </div>
                         <div>
-                            <InputLabel for="edicion_email" value="Email" />
+                            <InputLabel for="edicion_email" value="Email general del cliente" />
                             <TextInput id="edicion_email" v-model="cuentaEditForm.email" type="email" class="mt-1 block w-full" />
                             <InputError :message="cuentaEditForm.errors.email" class="mt-1" />
                         </div>

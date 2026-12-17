@@ -2,16 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\Mail\EmailAddressList;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\CtaCteMovimiento;
-use App\Models\Empresa;
-use App\Models\Localidad;
-use App\Models\Provincia;
-use App\Models\Tercero;
-use App\Models\User;
-use App\Models\Zona;
 
 class TerceroCuenta extends Model
 {
@@ -32,6 +26,10 @@ class TerceroCuenta extends Model
         'cp',
         'telefono',
         'email',
+        'emails_facturas',
+        'emails_recibos',
+        'emails_hojas_ruta',
+        'emails_pre_recibos',
         'whatsapp_numero',
         'enviar_comprobantes_por_email',
         'cobrador_user_id',
@@ -52,6 +50,21 @@ class TerceroCuenta extends Model
     public function empresa(): BelongsTo
     {
         return $this->belongsTo(Empresa::class);
+    }
+
+    /** @return array<int, string> */
+    public function emailAddressesFor(string $documentType): array
+    {
+        $field = match ($documentType) {
+            'facturas' => 'emails_facturas',
+            'recibos' => 'emails_recibos',
+            'hojas_ruta' => 'emails_hojas_ruta',
+            'pre_recibos' => 'emails_pre_recibos',
+            default => null,
+        };
+        $emails = $field ? EmailAddressList::parse($this->{$field}) : [];
+
+        return $emails !== [] ? $emails : EmailAddressList::parse($this->email);
     }
 
     public function tercero(): BelongsTo

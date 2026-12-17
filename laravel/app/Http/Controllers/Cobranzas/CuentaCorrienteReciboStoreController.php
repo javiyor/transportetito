@@ -278,8 +278,8 @@ class CuentaCorrienteReciboStoreController extends Controller
         if (! empty($data['send_email'])) {
             try {
                 $emails = $cuenta->empresa
-                    ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->email)
-                    : (filter_var((string) $cuenta->email, FILTER_VALIDATE_EMAIL) ? [$cuenta->email] : []);
+                    ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->emailAddressesFor('recibos'))
+                    : $cuenta->emailAddressesFor('recibos');
                 if ($emails !== []) {
                     Mail::to($emails)->send(new ReciboConfirmadoMail($recibo));
                 }

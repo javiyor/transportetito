@@ -23,8 +23,8 @@ class CuentaCorrientePendientesEmailController extends Controller
     ): RedirectResponse {
         abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
 
-        $email = trim((string) $cuenta->email);
-        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $emails = $cuenta->emailAddressesFor('recibos');
+        if ($emails === []) {
             return back()->with('flash.error', 'La cuenta no tiene un email válido para enviar el listado.');
         }
 
@@ -33,7 +33,7 @@ class CuentaCorrientePendientesEmailController extends Controller
         $clienteNombre = $cuenta->tercero?->razon_social ?: $cuenta->nombre_cuenta ?: 'Cliente';
 
         try {
-            Mail::to($email)->send(new CuentaCorrientePendientesMail(
+            Mail::to($emails)->send(new CuentaCorrientePendientesMail(
                 empresaNombre: $empresa?->razon_social ?: 'Transporte Tito',
                 clienteNombre: $clienteNombre,
                 clienteCuit: $cuenta->tercero?->cuit,
@@ -51,6 +51,6 @@ class CuentaCorrientePendientesEmailController extends Controller
             return back()->with('flash.error', 'No se pudo enviar el listado por email. Revisá la configuración de correo.');
         }
 
-        return back()->with('flash.success', "Listado de documentos pendientes enviado a {$email}.");
+        return back()->with('flash.success', 'Listado de documentos pendientes enviado a '.implode(', ', $emails).'.');
     }
 }
