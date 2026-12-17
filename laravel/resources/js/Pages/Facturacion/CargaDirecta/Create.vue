@@ -93,7 +93,7 @@ const agregarFilaYEnfocar = async () => {
 
 function manejarAtajosFactura(event) {
     if (event.altKey || event.metaKey) return;
-    if (cuitCheckModal.value.show || cuentaEditando.value) return;
+    if (cuentaEditando.value) return;
 
     if (event.key === 'Tab' && event.ctrlKey) {
         if (!invoiceFormElement.value?.contains(document.activeElement)) return;
@@ -119,7 +119,7 @@ function manejarAtajosFactura(event) {
         agregarFilaYEnfocar();
     } else if (event.key === 'F8') {
         event.preventDefault();
-        verificarCuitYEnviar();
+        submit();
     }
 }
 
@@ -237,17 +237,6 @@ const sincronizarEmpresaActiva = (empresaId) => {
         },
     });
 };
-const cuitCheckModal = ref({
-    show: false,
-    loading: false,
-    updating: false,
-    error: '',
-    aviso: '',
-    cuentaIds: [],
-    key: '',
-    checks: [],
-});
-const cuitVerificadoKey = ref('');
 const cuentaEditandoId = ref(null);
 const arcaActualizandoId = ref(null);
 const cuentaEditando = ref(false);
@@ -293,7 +282,6 @@ const guardarEdicionCuenta = () => {
         preserveScroll: true,
         onSuccess: async () => {
             cuentaEditando.value = false;
-            cuitVerificadoKey.value = '';
             await buscarCotizaciones();
         },
         onError: () => {
@@ -311,7 +299,6 @@ const actualizarCuentaDesdeArca = (cuenta) => {
     router.post(route('facturacion.carga-directa.actualizar-datos-arca'), { cuenta_id: cuenta.id }, {
         preserveScroll: true,
         onSuccess: () => {
-            cuitVerificadoKey.value = '';
             buscarCotizaciones();
         },
         onError: (errors) => {
@@ -335,7 +322,6 @@ watch(() => props.cuentas, () => {
 }, { deep: true });
 
 watch([() => form.origen_cuenta_id, () => form.destino_cuenta_id, () => form.facturar_a_destino], () => {
-    cuitVerificadoKey.value = '';
     aplicarEmpresaFacturadoraPreferida();
 });
 
@@ -605,6 +591,27 @@ const resetForNext = () => {
 const submit = () => {
     if (form.processing || empresaCambiando.value) return;
 
+    form.clearErrors('origen_cuenta_id', 'destino_cuenta_id', 'cuit_cliente');
+    if (!form.origen_cuenta_id || !form.destino_cuenta_id) {
+        form.setError(!form.origen_cuenta_id ? 'origen_cuenta_id' : 'destino_cuenta_id', 'Seleccioná remitente y destinatario antes de emitir.');
+        return;
+    }
+
+    const clienteFacturado = cuentaFacturada.value;
+    const documento = String(clienteFacturado?.tercero?.cuit || '').replace(/\D/g, '');
+    const documentoValido = esConsumidorFinal(clienteFacturado)
+        ? [7, 8, 11].includes(documento.length)
+        : documento.length === 11;
+    if (!documentoValido) {
+        form.setError(
+            'cuit_cliente',
+            esConsumidorFinal(clienteFacturado)
+                ? 'Para facturar a Consumidor Final, ingresá un DNI de 7 u 8 dígitos en Admin > Terceros.'
+                : 'El cliente facturado debe tener un CUIT válido de 11 dígitos en Admin > Terceros.',
+        );
+        return;
+    }
+
     form.items = items.value.map(it => ({
         descripcion: it.descripcion,
         cantidad: Number(it.cantidad) || 1,
@@ -625,146 +632,6 @@ const submit = () => {
     });
 };
 
-const verificarCuitYEnviar = async () => {
-    if (form.processing || cuitCheckModal.value.loading || cuitCheckModal.value.updating || empresaCambiando.value) return;
-
-    const cuentas = cuentasAValidar.value;
-    const faltanCuentas = !form.origen_cuenta_id || !form.destino_cuenta_id;
-    const cuentaObligatoria = cuentaFacturada.value;
-    const documentoFacturacion = String(cuentaObligatoria?.tercero?.cuit || '').replace(/\D/g, '');
-    const documentoValido = esConsumidorFinal(cuentaObligatoria)
-        ? [7, 8, 11].includes(documentoFacturacion.length)
-        : documentoFacturacion.length === 11;
-    const cuitObligatorioInvalido = !cuentaObligatoria || !documentoValido;
-
-    if (faltanCuentas || !cuentas.length || cuitObligatorioInvalido) {
-        cuitCheckModal.value = {
-            show: true,
-            loading: false,
-            updating: false,
-            aviso: '',
-            error: faltanCuentas || !cuentas.length
-                ? 'Seleccione remitente y destinatario antes de emitir.'
-                : `La cuenta que recibe la factura (${cuentaObligatoria?.nombre_cuenta || cuentaObligatoria?.tercero?.razon_social || ''}) necesita un CUIT válido; si es Consumidor Final, cargá un DNI de 7 u 8 dígitos en Admin > Terceros.`,
-            cuentaIds: cuentas.map((item) => item.id),
-            key: '',
-            checks: [],
-        };
-        return;
-    }
-
-    if (esConsumidorFinal(cuentaObligatoria)) {
-        cuitCheckModal.value.show = false;
-        cuitCheckModal.value.loading = false;
-        submit();
-        return;
-    }
-
-    const key = cuentas
-        .map((cuenta) => `${cuenta.id}:${String(cuenta.tercero?.cuit || '').replace(/\D/g, '')}`)
-        .sort()
-        .join('|');
-
-    if (cuitVerificadoKey.value === key) {
-        submit();
-        return;
-    }
-
-    cuitCheckModal.value = {
-        show: false,
-        loading: true,
-        updating: false,
-        error: '',
-        aviso: '',
-        cuentaIds: cuentas.map((cuenta) => cuenta.id),
-        key,
-        checks: [],
-    };
-
-    try {
-        const query = cuentas.map((cuenta) => `cuenta_ids[]=${encodeURIComponent(cuenta.id)}`).join('&');
-        const url = route('facturacion.carga-directa.verificar-cuit') + '?' + query;
-        const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-        const result = await response.json();
-
-        if (!response.ok || !result.found) {
-            throw new Error(result.error || 'No se pudo validar el CUIT ante ARCA.');
-        }
-
-        if (cuitCheckModal.value.key !== key) return;
-        cuitCheckModal.value.loading = false;
-        cuitCheckModal.value.checks = result.checks || [];
-
-        const verificacionObligatoria = cuitCheckModal.value.checks.find((check) => String(check.cuenta_id) === String(cuentaObligatoria.id));
-        if (!verificacionObligatoria || verificacionObligatoria.error) {
-            cuitCheckModal.value.show = true;
-            cuitCheckModal.value.error = `No se pudo verificar en ARCA el CUIT del cliente al que se factura. ${verificacionObligatoria?.error || ''}`.trim();
-            return;
-        }
-
-        const verificacionesOpcionalesFallidas = cuitCheckModal.value.checks.filter((check) =>
-            String(check.cuenta_id) !== String(cuentaObligatoria.id) && check.error,
-        );
-        if (verificacionesOpcionalesFallidas.length) {
-            cuitCheckModal.value.aviso = verificacionesOpcionalesFallidas
-                .map((check) => `${check.cuenta_nombre || 'El otro cliente'}: no se pudieron verificar sus datos en ARCA. ${check.error}`)
-                .join(' ');
-        }
-
-        if (!cuitCheckModal.value.checks.some((check) => check.cambios?.length) && !cuitCheckModal.value.aviso) {
-            cuitVerificadoKey.value = key;
-            cuitCheckModal.value.show = false;
-            submit();
-        } else {
-            cuitCheckModal.value.show = true;
-        }
-    } catch (error) {
-        if (cuitCheckModal.value.key !== key) return;
-        cuitCheckModal.value.loading = false;
-        cuitCheckModal.value.show = true;
-        cuitCheckModal.value.error = error?.message || 'No se pudo validar el CUIT ante ARCA.';
-    }
-};
-
-const continuarConFactura = () => {
-    cuitVerificadoKey.value = cuitCheckModal.value.key;
-    cuitCheckModal.value.show = false;
-    submit();
-};
-
-const confirmarActualizacionArca = () => {
-    const cuentaIds = cuitCheckModal.value.checks
-        .filter((check) => check.cambios?.length)
-        .map((check) => check.cuenta_id);
-    if (!cuentaIds.length || cuitCheckModal.value.updating) return;
-
-    cuitCheckModal.value.updating = true;
-    let continuarConFactura = false;
-    router.post(route('facturacion.carga-directa.actualizar-datos-arca'), {
-        cuenta_ids: cuentaIds,
-        cuenta_facturada_id: cuentaFacturada.value?.id,
-    }, {
-        preserveScroll: true,
-        preserveState: true,
-        onSuccess: (responsePage) => {
-            const aviso = responsePage.props.tt?.flash?.warning || responsePage.props.flash?.warning;
-            if (aviso) window.alert(aviso);
-            cuitVerificadoKey.value = cuitCheckModal.value.key;
-            cuitCheckModal.value.show = false;
-            continuarConFactura = true;
-        },
-        onError: (errors) => {
-            cuitCheckModal.value.error = errors.cuit_arca || 'No se pudieron actualizar los datos desde ARCA.';
-        },
-        onFinish: async () => {
-            cuitCheckModal.value.updating = false;
-            if (continuarConFactura) {
-                await buscarCotizaciones();
-                submit();
-            }
-        },
-    });
-};
 </script>
 
 <template>
@@ -793,7 +660,7 @@ const confirmarActualizacionArca = () => {
             <div v-if="avisoCambioEmpresa" class="mb-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-900">{{ avisoCambioEmpresa }}</div>
             <div v-if="edicionError" class="mb-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800">{{ edicionError }}</div>
             <div class="bg-white shadow sm:rounded-lg p-2">
-                <form ref="invoiceFormElement" autocomplete="off" @submit.prevent="verificarCuitYEnviar" class="space-y-2 text-sm">
+                            <form ref="invoiceFormElement" autocomplete="off" @submit.prevent="submit" class="space-y-2 text-sm">
                     <div class="rounded-md bg-slate-50 p-2">
                     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div class="rounded border border-gray-200 p-1.5">
@@ -1078,8 +945,8 @@ const confirmarActualizacionArca = () => {
                         <BackLink>
                             <SecondaryButton type="button">Cancelar</SecondaryButton>
                         </BackLink>
-                        <PrimaryButton :disabled="form.processing || cuitCheckModal.loading || cuitCheckModal.updating || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || items.length === 0">
-                            {{ cuitCheckModal.loading ? 'Verificando datos fiscales...' : 'Emitir factura' }} <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
+                        <PrimaryButton :disabled="form.processing || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || items.length === 0">
+                            Emitir factura <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
                         </PrimaryButton>
                     </div>
                     </div>
@@ -1164,76 +1031,6 @@ const confirmarActualizacionArca = () => {
             </template>
         </DialogModal>
 
-        <DialogModal :show="cuitCheckModal.show" max-width="3xl" :closeable="!cuitCheckModal.updating" @close="cuitCheckModal.show = false">
-            <template #title>Verificación de CUIT en ARCA</template>
-            <template #content>
-                <div class="space-y-3">
-                    <p class="text-sm text-gray-700">Para Consumidor Final se requiere un DNI de 7 u 8 dígitos y no se consulta el padrón. Para las demás condiciones se verifica el CUIT en ARCA.</p>
-                    <div v-if="cuitCheckModal.loading" class="rounded-md bg-blue-50 p-3 text-sm text-blue-800">
-                        Consultando los datos fiscales de remitente y destinatario en el padrón de ARCA...
-                    </div>
-                    <div v-if="cuitCheckModal.error" class="rounded-md bg-red-50 p-3 text-sm text-red-800">
-                        {{ cuitCheckModal.error }}
-                    </div>
-                    <div v-if="cuitCheckModal.aviso" class="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                        {{ cuitCheckModal.aviso }} La facturación puede continuar.
-                    </div>
-                    <template v-if="!cuitCheckModal.loading && cuitCheckModal.checks.length">
-                        <p v-if="cuitCheckModal.checks.some((check) => check.cambios?.length)" class="text-sm text-gray-700">
-                            ARCA informa diferencias. Confirmá si querés actualizar los datos antes de facturar.
-                        </p>
-                        <div v-for="check in cuitCheckModal.checks" :key="check.cuenta_id" class="rounded-md border border-gray-200">
-                            <div class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800">
-                                {{ check.cuenta_nombre || 'Cliente' }} · {{ esConsumidorFinal((props.cuentas || []).find((cuenta) => String(cuenta.id) === String(check.cuenta_id))) && String(check.cuit || '').replace(/\D/g, '').length !== 11 ? (check.cuit ? 'DNI' : 'Sin documento') : 'CUIT' }} {{ check.cuit || '' }}
-                            </div>
-                            <div v-if="check.error" class="px-3 py-2 text-sm text-amber-800">No se pudieron verificar los datos en ARCA: {{ check.error }}</div>
-                            <div v-else-if="check.skip_arca" class="px-3 py-2 text-sm text-green-700">Consumidor Final: no se requiere consulta al padrón.</div>
-                            <div v-else-if="!check.cambios?.length" class="px-3 py-2 text-sm text-green-700">Los datos coinciden con ARCA.</div>
-                            <div v-else class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200 text-sm">
-                                    <thead class="bg-white">
-                                        <tr>
-                                            <th class="px-3 py-2 text-left font-medium text-gray-600">Dato</th>
-                                            <th class="px-3 py-2 text-left font-medium text-gray-600">Actual</th>
-                                            <th class="px-3 py-2 text-left font-medium text-gray-600">Según ARCA</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-gray-100 bg-white">
-                                        <tr v-for="cambio in check.cambios" :key="cambio.campo">
-                                            <td class="px-3 py-2 font-medium text-gray-800">{{ cambio.campo }}</td>
-                                            <td class="px-3 py-2 text-gray-600">{{ cambio.actual }}</td>
-                                            <td class="px-3 py-2 text-gray-900">{{ cambio.arca }}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <p v-if="cuitCheckModal.checks.some((check) => check.cambios?.length)" class="text-xs text-gray-500">
-                            Al confirmar, se actualizan las cuentas con diferencias y continúa la facturación.
-                        </p>
-                    </template>
-                </div>
-            </template>
-            <template #footer>
-                <SecondaryButton type="button" :disabled="cuitCheckModal.updating" @click="cuitCheckModal.show = false">Cancelar</SecondaryButton>
-                <PrimaryButton
-                    v-if="!cuitCheckModal.loading && !cuitCheckModal.error && cuitCheckModal.checks.some((check) => check.cambios?.length)"
-                    type="button"
-                    class="ms-3"
-                    :disabled="cuitCheckModal.updating"
-                    @click="confirmarActualizacionArca"
-                >
-                    {{ cuitCheckModal.updating ? 'Actualizando...' : 'Actualizar y emitir factura' }}
-                </PrimaryButton>
-                <PrimaryButton
-                    v-else-if="!cuitCheckModal.loading && !cuitCheckModal.error && cuitCheckModal.aviso"
-                    type="button"
-                    class="ms-3"
-                    @click="continuarConFactura"
-                >Continuar y emitir factura</PrimaryButton>
-                <PrimaryButton v-else-if="cuitCheckModal.error" type="button" class="ms-3" @click="cuitCheckModal.show = false">Cerrar</PrimaryButton>
-            </template>
-        </DialogModal>
     </AppLayout>
 </template>
 
