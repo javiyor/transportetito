@@ -89,6 +89,7 @@ use App\Http\Controllers\Compras\ProveedorCuentaCorrienteNotaStoreController;
 use App\Http\Controllers\Cobranzas\PreReciboIndexController;
 use App\Http\Controllers\Cobranzas\PreReciboShowController;
 use App\Http\Controllers\Cobranzas\PreReciboConfirmController;
+use App\Http\Controllers\Cobranzas\PreReciboItemsUpdateController;
 use App\Http\Controllers\Cobranzas\PreReciboBulkConfirmController;
 use App\Http\Controllers\Cobranzas\ReciboIndexController;
 use App\Http\Controllers\Cobranzas\ReciboShowController;
@@ -459,6 +460,8 @@ Route::middleware([
         Route::get('/pre-recibos/{preRecibo}/print', PreReciboPrintController::class)->name('pre-recibos.print');
         Route::get('/pre-recibos/{preRecibo}', PreReciboShowController::class)->name('pre-recibos.show');
         Route::post('/pre-recibos/{preRecibo}/confirmar', PreReciboConfirmController::class)->name('pre-recibos.confirm');
+        Route::put('/pre-recibos/{preRecibo}/items', PreReciboItemsUpdateController::class)->name('pre-recibos.items.update');
+        Route::put('/pre-recibos/{preRecibo}/items', PreReciboItemsUpdateController::class)->name('pre-recibos.items.update');
         Route::get('/recibos', ReciboIndexController::class)->name('recibos.index');
         Route::get('/recibos/export', ReciboExportController::class)->name('recibos.export');
         Route::get('/recibos/{recibo}/print', ReciboPrintController::class)->name('recibos.print');

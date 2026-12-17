@@ -17,11 +17,81 @@ use App\Services\Mail\CompanyEmailRecipients;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class PreReciboConfirmer
 {
     public function __construct(private CompanyEmailRecipients $emailRecipients) {}
+
+    public function actualizarMediosPago(PreRecibo $preRecibo, array $items): void
+    {
+        $data = Validator::make(['items' => $items], [
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['required', 'integer', 'distinct'],
+            'items.*.medio' => ['required', 'in:efectivo,transferencia,cheque_tercero,cheque_propio'],
+            'items.*.cheque_tipo' => ['nullable', 'in:fisico,echeq'],
+            'items.*.cheque_numero' => ['nullable', 'string', 'max:64'],
+            'items.*.cheque_banco' => ['nullable', 'string', 'max:255'],
+            'items.*.cheque_titular' => ['nullable', 'string', 'max:255'],
+            'items.*.cheque_fecha_vencimiento' => ['nullable', 'date'],
+            'items.*.referencia' => ['nullable', 'string', 'max:255'],
+        ])->validate();
+
+        foreach ($data['items'] as $index => $item) {
+            if (! in_array($item['medio'], ['cheque_tercero', 'cheque_propio'], true)) {
+                continue;
+            }
+
+            foreach (['cheque_tipo', 'cheque_numero', 'cheque_banco', 'cheque_fecha_vencimiento'] as $field) {
+                if (trim((string) ($item[$field] ?? '')) === '') {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.{$field}" => 'Completá tipo, número, banco y vencimiento del cheque.',
+                    ]);
+                }
+            }
+        }
+
+        DB::transaction(function () use ($preRecibo, $data): void {
+            $lockedPreRecibo = PreRecibo::query()->whereKey($preRecibo->id)->lockForUpdate()->firstOrFail();
+            if ($lockedPreRecibo->estado !== 'borrador') {
+                throw ValidationException::withMessages([
+                    'pre_recibo' => 'Solo se pueden modificar los medios de pago de un pre-recibo pendiente.',
+                ]);
+            }
+
+            $itemsExistentes = $lockedPreRecibo->items()->lockForUpdate()->get()->keyBy('id');
+            $idsEnviados = collect($data['items'])->pluck('id')->map(fn ($id) => (int) $id)->sort()->values();
+            if ($idsEnviados->all() !== $itemsExistentes->keys()->map(fn ($id) => (int) $id)->sort()->values()->all()) {
+                throw ValidationException::withMessages([
+                    'items' => 'La lista de valores del pre-recibo cambió. Recargá la página e intentá nuevamente.',
+                ]);
+            }
+
+            foreach ($data['items'] as $itemData) {
+                $item = $itemsExistentes->get((int) $itemData['id']);
+                $detalle = (array) ($item->detalle ?? []);
+                foreach (['tipo', 'numero', 'banco', 'titular', 'fecha_vencimiento', 'referencia'] as $key) {
+                    unset($detalle[$key]);
+                }
+
+                if (in_array($itemData['medio'], ['cheque_tercero', 'cheque_propio'], true)) {
+                    $detalle['tipo'] = $itemData['cheque_tipo'];
+                    $detalle['numero'] = trim($itemData['cheque_numero']);
+                    $detalle['banco'] = trim($itemData['cheque_banco']);
+                    $detalle['titular'] = trim((string) ($itemData['cheque_titular'] ?? '')) ?: null;
+                    $detalle['fecha_vencimiento'] = $itemData['cheque_fecha_vencimiento'];
+                } elseif (trim((string) ($itemData['referencia'] ?? '')) !== '') {
+                    $detalle['referencia'] = trim($itemData['referencia']);
+                }
+
+                $item->update([
+                    'medio' => $itemData['medio'],
+                    'detalle' => $detalle,
+                ]);
+            }
+        });
+    }
 
     public function confirm(PreRecibo $preRecibo, int $userId): Recibo
     {
@@ -68,7 +138,10 @@ class PreReciboConfirmer
                     $detalle = $item->detalle ?? [];
                     Cheque::query()->create([
                         'empresa_id' => $preRecibo->empresa_id,
-                        'tipo' => ! empty($detalle['numero']) && str_starts_with($detalle['numero'], 'E') ? 'echeq' : 'fisico',
+                        'tipo' => ($detalle['tipo'] ?? null) === 'echeq'
+                            || (! empty($detalle['numero']) && str_starts_with($detalle['numero'], 'E'))
+                            ? 'echeq'
+                            : 'fisico',
                         'origen' => $item->medio === 'cheque_propio' ? 'propio' : 'tercero',
                         'numero' => $detalle['numero'] ?? null,
                         'banco' => $detalle['banco'] ?? null,

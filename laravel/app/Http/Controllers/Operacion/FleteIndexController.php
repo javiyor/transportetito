@@ -15,12 +15,14 @@ class FleteIndexController extends Controller
     public function __invoke(Request $request): Response|StreamedResponse
     {
         $empresaId = (int) $request->user()->current_empresa_id;
+        abort_unless($empresaId > 0, 403);
         $estado = $request->query('estado');
         if (in_array($estado, ['en_viaje', 'en_deposito'], true)) {
             $estado = null;
         }
 
         $query = Pedido::query()
+            ->where('pedidos.empresa_id', $empresaId)
             ->where(fn ($q) => $q->whereNull('estado')->orWhereNotIn('estado', ['en_viaje', 'en_deposito']))
             ->with([
                 'empresa:id,razon_social',
@@ -85,7 +87,12 @@ class FleteIndexController extends Controller
 
         $pedidos->setCollection($pedidos->getCollection()
             ->map(fn ($pedido) => $this->mapFlete($pedido, $estado))
-            ->groupBy(fn (array $flete) => $this->claveGrupoFlete($flete))
+            ->map(function (array $flete) {
+                $flete['selection_id'] = $this->claveGrupoFlete($flete);
+
+                return $flete;
+            })
+            ->groupBy(fn (array $flete) => $flete['selection_id'])
             ->map(fn (Collection $filas) => $this->agruparFletes($filas))
             ->values());
 
@@ -240,7 +247,12 @@ class FleteIndexController extends Controller
         $pedidos = $query->orderByDesc('created_at')->get();
         $filas = $pedidos
             ->map(fn (Pedido $pedido) => $this->mapFlete($pedido, $estadoFiltro))
-            ->groupBy(fn (array $flete) => $this->claveGrupoFlete($flete))
+            ->map(function (array $flete) {
+                $flete['selection_id'] = $this->claveGrupoFlete($flete);
+
+                return $flete;
+            })
+            ->groupBy(fn (array $flete) => $flete['selection_id'])
             ->map(fn (Collection $grupo) => $this->agruparFletes($grupo));
 
         $headers = [

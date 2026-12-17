@@ -8,10 +8,12 @@ use App\Models\Banco;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
 use App\Models\HojaRutaItem;
+use App\Models\PreRecibo;
 use App\Models\Recibo;
 use App\Models\ReciboAplicacion;
 use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
+use App\Services\Cobranzas\PreReciboConfirmer;
 use App\Services\Cobranzas\SaldoNotasCreditoService;
 use App\Services\Mail\CompanyEmailRecipients;
 use App\Services\Mail\MailDeliveryPreferences;
@@ -22,12 +24,44 @@ use Inertia\Response;
 
 class CuentaCorrienteShowController extends Controller
 {
-    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, SaldoNotasCreditoService $saldoNotasCredito, MailDeliveryPreferences $mailPreferences, CompanyEmailRecipients $emailRecipients, SafeInternalReturnUrl $returnUrl): Response
+    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, SaldoNotasCreditoService $saldoNotasCredito, MailDeliveryPreferences $mailPreferences, CompanyEmailRecipients $emailRecipients, SafeInternalReturnUrl $returnUrl, PreReciboConfirmer $preReciboConfirmer): Response
     {
         abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
         $empresaId = (int) $cuenta->empresa_id;
 
         $cuenta->load(['empresa:id,razon_social,email,emails_recibos', 'tercero:id,cuit,razon_social', 'zona:id,nombre']);
+
+        $preRecibos = PreRecibo::query()
+            ->where('empresa_id', $empresaId)
+            ->where('tercero_cuenta_id', $cuenta->id)
+            ->where('estado', 'borrador')
+            ->with(['hojaRuta:id,fecha,deposito_id', 'hojaRuta.deposito:id,nombre', 'items', 'aplicaciones'])
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (PreRecibo $preRecibo) use ($preReciboConfirmer) {
+                $errores = $preReciboConfirmer->erroresValidacion($preRecibo);
+
+                return [
+                    'id' => $preRecibo->id,
+                    'fecha' => $preRecibo->fecha,
+                    'moneda' => $preRecibo->moneda,
+                    'total' => $preRecibo->total,
+                    'hoja_ruta_id' => $preRecibo->hoja_ruta_id,
+                    'hoja_ruta_fecha' => $preRecibo->hojaRuta?->fecha,
+                    'deposito' => $preRecibo->hojaRuta?->deposito?->nombre,
+                    'items' => $preRecibo->items->map(fn ($item) => [
+                        'id' => $item->id,
+                        'medio' => $item->medio,
+                        'moneda' => $item->moneda,
+                        'importe' => $item->importe,
+                        'detalle' => $item->detalle ?? [],
+                    ])->values(),
+                    'confirmable' => $errores === [],
+                    'errores_confirmacion' => $errores,
+                ];
+            })
+            ->values();
 
         $movimientosRaw = CtaCteMovimiento::query()
             ->where('empresa_id', $empresaId)
@@ -245,9 +279,13 @@ class CuentaCorrienteShowController extends Controller
             ],
             'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
             'mailPreferences' => $mailPreferences->defaults(),
+            'preRecibos' => $preRecibos,
             'receiptEmailAvailable' => $cuenta->empresa
                 ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->emailAddressesFor('recibos')) !== []
                 : $cuenta->emailAddressesFor('recibos') !== [],
+            'preReceiptEmailAvailable' => $cuenta->empresa
+                ? $emailRecipients->resolve($cuenta->empresa, 'pre_recibos', $cuenta->emailAddressesFor('pre_recibos')) !== []
+                : $cuenta->emailAddressesFor('pre_recibos') !== [],
             'returnTo' => $returnUrl->resolve($request, route('cobranzas.ctacte.index')),
         ]);
     }

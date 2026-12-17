@@ -42,8 +42,10 @@ const props = defineProps({
     comprobantes: Array,
     saldos: Object,
     bancos: Array,
+    preRecibos: Array,
     mailPreferences: Object,
     receiptEmailAvailable: Boolean,
+    preReceiptEmailAvailable: Boolean,
     returnTo: String,
 });
 
@@ -58,6 +60,82 @@ const ajusteForm = useForm({ tipo: 'ajuste_debito', fecha: new Date().toISOStrin
 const notaForm = useForm({ tipo: 'nota_debito_manual', fecha: new Date().toISOString().slice(0, 10), moneda: 'ARS', importe: '', iva_pct: '21', motivo: '', comprobante_origen_id: '' });
 const vincularNotaForm = useForm({ comprobante_origen_id: '' });
 const emailPendientesForm = useForm({});
+const confirmingPreReciboId = ref(null);
+const savingPreReciboId = ref(null);
+const preReciboPaymentErrors = ref({});
+
+const preReciboEmailDefault = () => !!props.preReceiptEmailAvailable && props.mailPreferences?.auto_send_pre_receipts_default !== false;
+const preReciboEmailChecks = ref(Object.fromEntries((props.preRecibos || []).map((preRecibo) => [preRecibo.id, preReciboEmailDefault()])));
+const enviarPreReciboEmail = (preReciboId) => preReciboEmailChecks.value[preReciboId] ?? preReciboEmailDefault();
+const normalizarMedioPreRecibo = (medio) => ({
+    ef: 'efectivo',
+    efectivo: 'efectivo',
+    transf: 'transferencia',
+    transferencia: 'transferencia',
+    cheque: 'cheque_tercero',
+    cheque_tercero: 'cheque_tercero',
+    cheque_propio: 'cheque_propio',
+})[String(medio || '').toLowerCase()] || 'efectivo';
+const preReciboPaymentForms = ref(Object.fromEntries((props.preRecibos || []).map((preRecibo) => [preRecibo.id, {
+    items: (preRecibo.items || []).map((item) => {
+        const detalle = item.detalle || {};
+        const tipoCheque = detalle.tipo || (String(detalle.numero || '').startsWith('E') ? 'echeq' : 'fisico');
+
+        return {
+            id: item.id,
+            importe: item.importe,
+            moneda: item.moneda,
+            medio: normalizarMedioPreRecibo(item.medio),
+            cheque_tipo: tipoCheque,
+            cheque_numero: detalle.numero || '',
+            cheque_banco: detalle.banco || '',
+            cheque_titular: detalle.titular || '',
+            cheque_fecha_vencimiento: detalle.fecha_vencimiento || '',
+            referencia: detalle.referencia || '',
+        };
+    }),
+}])));
+const itemsFormaPago = (preReciboId) => preReciboPaymentForms.value[preReciboId]?.items || [];
+const payloadFormaPago = (preReciboId) => ({
+    items: itemsFormaPago(preReciboId).map((item) => ({
+        id: item.id,
+        medio: item.medio,
+        cheque_tipo: item.cheque_tipo,
+        cheque_numero: item.cheque_numero,
+        cheque_banco: item.cheque_banco,
+        cheque_titular: item.cheque_titular,
+        cheque_fecha_vencimiento: item.cheque_fecha_vencimiento,
+        referencia: item.referencia,
+    })),
+});
+const guardarMediosPagoPreRecibo = (preRecibo) => {
+    if (savingPreReciboId.value || confirmingPreReciboId.value) return;
+    savingPreReciboId.value = preRecibo.id;
+    preReciboPaymentErrors.value[preRecibo.id] = '';
+    router.put(route('cobranzas.pre-recibos.items.update', preRecibo.id), payloadFormaPago(preRecibo.id), {
+        preserveScroll: true,
+        onError: (errors) => { preReciboPaymentErrors.value[preRecibo.id] = Object.values(errors).flat().join(' '); },
+        onFinish: () => { savingPreReciboId.value = null; },
+    });
+};
+const confirmarPreReciboDesdeCuenta = (preRecibo) => {
+    if (confirmingPreReciboId.value || savingPreReciboId.value) return;
+    if (!window.confirm(`¿Confirmar el pre-recibo #${preRecibo.id} y generar su recibo definitivo?`)) return;
+
+    confirmingPreReciboId.value = preRecibo.id;
+    preReciboPaymentErrors.value[preRecibo.id] = '';
+    router.post(route('cobranzas.pre-recibos.confirm', {
+        preRecibo: preRecibo.id,
+        return_to: route('cobranzas.ctacte.show', { cuenta: props.cuenta.id, return_to: props.returnTo }),
+    }), {
+        send_email: enviarPreReciboEmail(preRecibo.id),
+        ...payloadFormaPago(preRecibo.id),
+    }, {
+        preserveScroll: true,
+        onError: (errors) => { preReciboPaymentErrors.value[preRecibo.id] = Object.values(errors).flat().join(' '); },
+        onFinish: () => { confirmingPreReciboId.value = null; },
+    });
+};
 
 const reciboForm = useForm({
     fecha: new Date().toISOString().slice(0, 10),
@@ -450,6 +528,69 @@ const formatNum = (n) => {
                 <div><div class="text-xs text-gray-500">Retenciones</div><div class="text-sm font-medium text-blue-700">{{ formatNum(saldos.retenciones) }}</div></div>
                 <div><div class="text-xs text-gray-500">Saldo a cancelar</div><div class="text-sm font-medium" :class="saldos.saldo_a_cancelar > 0 ? 'text-green-700' : 'text-gray-900'">{{ formatNum(saldos.saldo_a_cancelar) }}</div></div>
             </div>
+
+            <section v-if="preRecibos?.length" class="bg-white shadow sm:rounded-lg overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-900">Pre-recibos pendientes de este cliente</h3>
+                        <p class="mt-0.5 text-xs text-gray-500">Confirmalos desde acá para generar los recibos definitivos.</p>
+                    </div>
+                    <Link class="text-xs text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.index', { estado: 'borrador' })">Ver todos</Link>
+                </div>
+                <div class="divide-y divide-gray-100">
+                    <article v-for="preRecibo in preRecibos" :key="preRecibo.id" class="flex flex-col gap-3 px-4 py-3">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                            <Link class="font-semibold text-indigo-700 hover:text-indigo-900" :href="route('cobranzas.pre-recibos.show', preRecibo.id)">Pre-recibo #{{ preRecibo.id }}</Link>
+                            <span class="text-gray-500">{{ formatFecha(preRecibo.fecha) }}</span>
+                            <span v-if="preRecibo.hoja_ruta_id" class="text-gray-500">Hoja #{{ preRecibo.hoja_ruta_id }}</span>
+                            <span v-if="preRecibo.deposito" class="text-gray-500">{{ preRecibo.deposito }}</span>
+                            <strong class="text-gray-800">{{ preRecibo.moneda }} {{ formatNum(preRecibo.total) }}</strong>
+                        </div>
+                        <div class="space-y-2 rounded-md border border-gray-200 bg-gray-50 p-2">
+                            <div v-for="pago in itemsFormaPago(preRecibo.id)" :key="pago.id" class="rounded border border-gray-200 bg-white p-2">
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(12rem,1fr),auto] sm:items-center">
+                                    <select v-model="pago.medio" :disabled="preRecibo.estado === 'confirmado'" class="block w-full rounded-md border-gray-300 text-xs">
+                                        <option value="efectivo">Efectivo</option>
+                                        <option value="transferencia">Transferencia</option>
+                                        <option value="cheque_tercero">Cheque recibido</option>
+                                        <option value="cheque_propio">Cheque propio</option>
+                                    </select>
+                                    <strong class="whitespace-nowrap text-right text-xs text-gray-700">{{ pago.moneda }} {{ formatNum(pago.importe) }}</strong>
+                                </div>
+                                <div v-if="['cheque_tercero', 'cheque_propio'].includes(pago.medio)" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-5">
+                                    <select v-model="pago.cheque_tipo" :disabled="preRecibo.estado === 'confirmado'" class="rounded-md border-gray-300 text-xs">
+                                        <option value="fisico">Cheque físico</option>
+                                        <option value="echeq">E-cheq</option>
+                                    </select>
+                                    <input v-model="pago.cheque_numero" :disabled="preRecibo.estado === 'confirmado'" type="text" class="rounded-md border-gray-300 text-xs" placeholder="Número" />
+                                    <input v-model="pago.cheque_banco" :disabled="preRecibo.estado === 'confirmado'" type="text" class="rounded-md border-gray-300 text-xs" placeholder="Banco" />
+                                    <input v-model="pago.cheque_titular" :disabled="preRecibo.estado === 'confirmado'" type="text" class="rounded-md border-gray-300 text-xs" placeholder="Titular (opcional)" />
+                                    <input v-model="pago.cheque_fecha_vencimiento" :disabled="preRecibo.estado === 'confirmado'" type="date" class="rounded-md border-gray-300 text-xs" aria-label="Vencimiento del cheque" />
+                                </div>
+                                <input v-else-if="pago.medio === 'transferencia'" v-model="pago.referencia" :disabled="preRecibo.estado === 'confirmado'" type="text" class="mt-2 block w-full rounded-md border-gray-300 text-xs" placeholder="Referencia de transferencia (opcional)" />
+                            </div>
+                            <div v-if="preReciboPaymentErrors[preRecibo.id]" class="text-xs text-red-700">{{ preReciboPaymentErrors[preRecibo.id] }}</div>
+                            <div class="flex justify-end">
+                                <SecondaryButton v-if="preRecibo.estado !== 'confirmado'" class="!px-2.5 !py-1 !text-xs" :disabled="savingPreReciboId === preRecibo.id || confirmingPreReciboId === preRecibo.id" @click="guardarMediosPagoPreRecibo(preRecibo)">
+                                    {{ savingPreReciboId === preRecibo.id ? 'Guardando...' : 'Guardar forma de pago' }}
+                                </SecondaryButton>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <ul v-if="!preRecibo.confirmable" class="list-inside list-disc text-[11px] text-amber-700">
+                                <li v-for="error in preRecibo.errores_confirmacion" :key="error">{{ error }}</li>
+                            </ul>
+                            <label v-if="preReceiptEmailAvailable" class="flex items-center gap-1.5 text-xs text-gray-600">
+                                <input v-model="preReciboEmailChecks[preRecibo.id]" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                                Enviar recibo por email
+                            </label>
+                            <PrimaryButton class="!px-2.5 !py-1.5 !text-xs" :disabled="confirmingPreReciboId === preRecibo.id || savingPreReciboId === preRecibo.id" @click="confirmarPreReciboDesdeCuenta(preRecibo)">
+                                {{ confirmingPreReciboId === preRecibo.id ? 'Confirmando...' : 'Confirmar' }}
+                            </PrimaryButton>
+                        </div>
+                    </article>
+                </div>
+            </section>
 
             <div class="space-y-3">
                 <div class="bg-white shadow sm:rounded-lg p-4">
