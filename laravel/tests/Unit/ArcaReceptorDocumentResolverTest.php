@@ -14,9 +14,11 @@ class ArcaReceptorDocumentResolverTest extends TestCase
         return new ArcaReceptorDocumentResolver(new ArcaTipoComprobanteResolver);
     }
 
-    public function test_consumer_final_without_document_uses_final_consumer_document_type(): void
+    public function test_consumer_final_requires_a_dni_when_no_cuit_is_present(): void
     {
-        $this->assertSame([99, 0], $this->resolver()->resolve('Consumidor Final', null));
+        $this->expectException(RuntimeException::class);
+
+        $this->resolver()->resolve('Consumidor Final', null);
     }
 
     public function test_consumer_final_with_dni_uses_dni_document_type(): void

@@ -140,7 +140,7 @@ class CargaDirectaCuitController extends Controller
         $nombreCuenta = $cuenta->nombre_cuenta ?: $cuenta->tercero?->razon_social ?: 'Cuenta #'.$cuenta->id;
         $cuit = Tercero::soloDigitos((string) $cuenta->tercero?->cuit);
 
-        if ($documentResolver->aceptaDniOVacio($cuenta->tercero?->condicion_iva, $cuit)) {
+        if ($documentResolver->aceptaDni($cuenta->tercero?->condicion_iva, $cuit)) {
             return [
                 'found' => true,
                 'cuit' => $cuit,

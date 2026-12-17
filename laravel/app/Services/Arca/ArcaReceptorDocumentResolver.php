@@ -19,18 +19,15 @@ class ArcaReceptorDocumentResolver
         }
 
         if ($this->tipoComprobanteResolver->normalizarCondicionIva($condicionIva) === 'consumidor_final') {
-            if ($digits === '') {
-                return [99, 0];
-            }
             if (in_array(strlen($digits), [7, 8], true)) {
                 return [96, (int) $digits];
             }
         }
 
-        throw new RuntimeException('El cliente no tiene una identificación válida para ARCA. Para consumidor final, cargá un DNI de 7 u 8 dígitos o dejá el campo vacío.');
+        throw new RuntimeException('El cliente no tiene una identificación válida para ARCA. Para consumidor final, cargá un DNI de 7 u 8 dígitos; no se admite el documento vacío.');
     }
 
-    public function aceptaDniOVacio(?string $condicionIva, ?string $documento): bool
+    public function aceptaDni(?string $condicionIva, ?string $documento): bool
     {
         if ($this->tipoComprobanteResolver->normalizarCondicionIva($condicionIva) !== 'consumidor_final') {
             return false;
@@ -38,7 +35,7 @@ class ArcaReceptorDocumentResolver
 
         $digits = preg_replace('/\D+/', '', (string) $documento) ?? '';
 
-        return $digits === '' || in_array(strlen($digits), [7, 8], true);
+        return in_array(strlen($digits), [7, 8], true);
     }
 
     public function condicionIvaReceptorId(?int $codigoAfip, ?string $condicionIva): int

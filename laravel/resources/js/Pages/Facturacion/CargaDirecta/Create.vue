@@ -633,7 +633,7 @@ const verificarCuitYEnviar = async () => {
     const cuentaObligatoria = cuentaFacturada.value;
     const documentoFacturacion = String(cuentaObligatoria?.tercero?.cuit || '').replace(/\D/g, '');
     const documentoValido = esConsumidorFinal(cuentaObligatoria)
-        ? documentoFacturacion === '' || [7, 8, 11].includes(documentoFacturacion.length)
+        ? [7, 8, 11].includes(documentoFacturacion.length)
         : documentoFacturacion.length === 11;
     const cuitObligatorioInvalido = !cuentaObligatoria || !documentoValido;
 
@@ -645,7 +645,7 @@ const verificarCuitYEnviar = async () => {
             aviso: '',
             error: faltanCuentas || !cuentas.length
                 ? 'Seleccione remitente y destinatario antes de emitir.'
-                : `La cuenta que recibe la factura (${cuentaObligatoria?.nombre_cuenta || cuentaObligatoria?.tercero?.razon_social || ''}) necesita un CUIT válido; si es Consumidor Final, puede dejar el documento vacío o ingresar un DNI de 7 u 8 dígitos.`,
+                : `La cuenta que recibe la factura (${cuentaObligatoria?.nombre_cuenta || cuentaObligatoria?.tercero?.razon_social || ''}) necesita un CUIT válido; si es Consumidor Final, cargá un DNI de 7 u 8 dígitos en Admin > Terceros.`,
             cuentaIds: cuentas.map((item) => item.id),
             key: '',
             checks: [],
@@ -664,7 +664,7 @@ const verificarCuitYEnviar = async () => {
     }
 
     cuitCheckModal.value = {
-        show: true,
+        show: false,
         loading: true,
         updating: false,
         error: '',
@@ -690,6 +690,7 @@ const verificarCuitYEnviar = async () => {
 
         const verificacionObligatoria = cuitCheckModal.value.checks.find((check) => String(check.cuenta_id) === String(cuentaObligatoria.id));
         if (!verificacionObligatoria || verificacionObligatoria.error) {
+            cuitCheckModal.value.show = true;
             cuitCheckModal.value.error = `No se pudo verificar en ARCA el CUIT del cliente al que se factura. ${verificacionObligatoria?.error || ''}`.trim();
             return;
         }
@@ -707,10 +708,13 @@ const verificarCuitYEnviar = async () => {
             cuitVerificadoKey.value = key;
             cuitCheckModal.value.show = false;
             submit();
+        } else {
+            cuitCheckModal.value.show = true;
         }
     } catch (error) {
         if (cuitCheckModal.value.key !== key) return;
         cuitCheckModal.value.loading = false;
+        cuitCheckModal.value.show = true;
         cuitCheckModal.value.error = error?.message || 'No se pudo validar el CUIT ante ARCA.';
     }
 };
@@ -1067,8 +1071,8 @@ const confirmarActualizacionArca = () => {
                         <BackLink>
                             <SecondaryButton type="button">Cancelar</SecondaryButton>
                         </BackLink>
-                        <PrimaryButton :disabled="form.processing || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || items.length === 0">
-                            Verificar datos fiscales y emitir factura <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
+                        <PrimaryButton :disabled="form.processing || cuitCheckModal.loading || cuitCheckModal.updating || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || items.length === 0">
+                            {{ cuitCheckModal.loading ? 'Verificando datos fiscales...' : 'Emitir factura' }} <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
                         </PrimaryButton>
                     </div>
                     </div>
@@ -1157,7 +1161,7 @@ const confirmarActualizacionArca = () => {
             <template #title>Verificación de CUIT en ARCA</template>
             <template #content>
                 <div class="space-y-3">
-                    <p class="text-sm text-gray-700">Si el cliente facturado es Consumidor Final, se acepta el documento vacío o un DNI de 7 u 8 dígitos sin consultar el padrón. Para las demás condiciones se verifica el CUIT en ARCA.</p>
+                    <p class="text-sm text-gray-700">Para Consumidor Final se requiere un DNI de 7 u 8 dígitos y no se consulta el padrón. Para las demás condiciones se verifica el CUIT en ARCA.</p>
                     <div v-if="cuitCheckModal.loading" class="rounded-md bg-blue-50 p-3 text-sm text-blue-800">
                         Consultando los datos fiscales de remitente y destinatario en el padrón de ARCA...
                     </div>
