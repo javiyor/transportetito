@@ -8,6 +8,7 @@ use App\Models\Empresa;
 use App\Models\Tercero;
 use App\Models\TerceroCuenta;
 use App\Services\Arca\ArcaPersonaService;
+use App\Services\Arca\ArcaReceptorDocumentResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,14 +17,14 @@ use Illuminate\Support\Facades\Log;
 
 class CargaDirectaCuitController extends Controller
 {
-    public function consultar(Request $request, ArcaPersonaService $arca): JsonResponse
+    public function consultar(Request $request, ArcaPersonaService $arca, ArcaReceptorDocumentResolver $documentResolver): JsonResponse
     {
         $cuentaIds = $this->validarCuentaIds($request);
         $checks = [];
 
         foreach ($cuentaIds as $cuentaId) {
             $cuenta = $this->cuentaActiva($request, $cuentaId);
-            $persona = $this->consultarPersona($request, $cuenta, $arca);
+            $persona = $this->consultarPersona($request, $cuenta, $arca, $documentResolver);
             if ($persona instanceof JsonResponse) {
                 $checks[] = [
                     'cuenta_id' => $cuenta->id,
@@ -36,19 +37,33 @@ class CargaDirectaCuitController extends Controller
                 continue;
             }
 
+            if ($persona['skip_arca'] ?? false) {
+                $checks[] = [
+                    'cuenta_id' => $cuenta->id,
+                    'cuenta_nombre' => $cuenta->nombre_cuenta ?: $cuenta->tercero?->razon_social,
+                    'cuit' => $cuenta->tercero?->cuit,
+                    'cambios' => [],
+                    'error' => null,
+                    'skip_arca' => true,
+                ];
+
+                continue;
+            }
+
             $checks[] = [
                 'cuenta_id' => $cuenta->id,
                 'cuenta_nombre' => $cuenta->nombre_cuenta ?: $cuenta->tercero?->razon_social,
                 'cuit' => $persona['cuit'] ?? $cuenta->tercero?->cuit,
                 'cambios' => $this->diferencias($cuenta, $persona),
                 'error' => null,
+                'skip_arca' => false,
             ];
         }
 
         return response()->json(['found' => true, 'checks' => $checks]);
     }
 
-    public function actualizar(Request $request, ArcaPersonaService $arca): RedirectResponse
+    public function actualizar(Request $request, ArcaPersonaService $arca, ArcaReceptorDocumentResolver $documentResolver): RedirectResponse
     {
         $cuentaIds = $this->validarCuentaIds($request);
         $cuentaFacturadaId = (int) $request->validate([
@@ -60,7 +75,7 @@ class CargaDirectaCuitController extends Controller
 
         foreach ($cuentaIds as $cuentaId) {
             $cuenta = $this->cuentaActiva($request, $cuentaId);
-            $persona = $this->consultarPersona($request, $cuenta, $arca);
+            $persona = $this->consultarPersona($request, $cuenta, $arca, $documentResolver);
             if ($persona instanceof JsonResponse) {
                 $error = $persona->getData(true)['error'] ?? 'No se pudo consultar el padrón ARCA.';
                 if ($cuentaId === $cuentaFacturadaId) {
@@ -68,6 +83,10 @@ class CargaDirectaCuitController extends Controller
                 }
 
                 $avisos[] = ($cuenta->nombre_cuenta ?: $cuenta->tercero?->razon_social ?: 'El otro cliente').': no se pudieron verificar los datos en ARCA.';
+                continue;
+            }
+
+            if ($persona['skip_arca'] ?? false) {
                 continue;
             }
 
@@ -116,10 +135,19 @@ class CargaDirectaCuitController extends Controller
             ->findOrFail($cuentaId);
     }
 
-    private function consultarPersona(Request $request, TerceroCuenta $cuenta, ArcaPersonaService $arca): array|JsonResponse
+    private function consultarPersona(Request $request, TerceroCuenta $cuenta, ArcaPersonaService $arca, ArcaReceptorDocumentResolver $documentResolver): array|JsonResponse
     {
         $nombreCuenta = $cuenta->nombre_cuenta ?: $cuenta->tercero?->razon_social ?: 'Cuenta #'.$cuenta->id;
         $cuit = Tercero::soloDigitos((string) $cuenta->tercero?->cuit);
+
+        if ($documentResolver->aceptaDniOVacio($cuenta->tercero?->condicion_iva, $cuit)) {
+            return [
+                'found' => true,
+                'cuit' => $cuit,
+                'skip_arca' => true,
+            ];
+        }
+
         if (strlen($cuit) !== 11) {
             return response()->json(['error' => 'La cuenta '.$nombreCuenta.' no tiene un CUIT válido de 11 dígitos.'], 422);
         }

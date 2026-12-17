@@ -17,7 +17,11 @@ use SoapFault;
 
 class WsfeClient
 {
-    public function __construct(private WsaaClient $wsaa, private MonedaAfipMapper $monedaAfipMapper) {}
+    public function __construct(
+        private WsaaClient $wsaa,
+        private MonedaAfipMapper $monedaAfipMapper,
+        private ArcaReceptorDocumentResolver $receptorDocumentResolver,
+    ) {}
 
     public function getUltimoAutorizado(Empresa $empresa, int $puntoVenta, int $tipoCbte): int
     {
@@ -119,7 +123,7 @@ class WsfeClient
 
         // Receptor: resolver segun condicion IVA / identificacion disponible
         $cuenta = $comprobante->facturarCuenta()->with('tercero')->first();
-        [$docTipo, $docNro] = $this->resolveDocCliente($cuenta?->tercero?->condicion_iva, $cuenta?->tercero?->cuit);
+        [$docTipo, $docNro] = $this->receptorDocumentResolver->resolve($cuenta?->tercero?->condicion_iva, $cuenta?->tercero?->cuit);
 
         $detalleFacturacion = (array) ($comprobante->detalle_facturacion ?? []);
         $calculo = (array) (($detalleFacturacion['calculo'] ?? []) ?: []);
@@ -478,22 +482,6 @@ class WsfeClient
 
             throw new RuntimeException('No se pudo descargar el WSDL WSFE desde '.$url.': '.$e->getMessage(), 0, $e);
         }
-    }
-
-    private function resolveDocCliente(?string $condicionIva, ?string $cuit): array
-    {
-        $digits = preg_replace('/\D+/', '', (string) $cuit) ?? '';
-        $cond = mb_strtolower(trim((string) $condicionIva));
-
-        if ($digits !== '' && strlen($digits) === 11) {
-            return [80, (int) $digits];
-        }
-
-        if (in_array($cond, ['consumidor final', 'consumidor_final', 'cf', ''], true)) {
-            return [99, 0];
-        }
-
-        throw new RuntimeException('El cliente no tiene una identificacion valida para ARCA. Cargar CUIT o revisar condicion IVA.');
     }
 
     private function formatAfipMessages(mixed $items): string

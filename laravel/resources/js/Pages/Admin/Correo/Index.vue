@@ -10,6 +10,7 @@ import TextInput from '@/Components/TextInput.vue';
 
 const props = defineProps({
     settings: Object,
+    preferences: Object,
 });
 
 const page = usePage();
@@ -24,6 +25,10 @@ const form = useForm({
     password: '',
     from_address: props.settings?.from_address || '',
     from_name: props.settings?.from_name || 'TransporteTito',
+    auto_send_invoices: props.preferences?.auto_send_invoices ?? true,
+    auto_send_receipts_default: props.preferences?.auto_send_receipts_default ?? true,
+    auto_send_delivery_sheets: props.preferences?.auto_send_delivery_sheets ?? true,
+    auto_send_pre_receipts_default: props.preferences?.auto_send_pre_receipts_default ?? true,
 });
 
 const testForm = useForm({ email: '' });
@@ -53,7 +58,7 @@ const enviarPrueba = () => {
             <div v-if="flashError" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ flashError }}</div>
 
             <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                Esta configuración SMTP se usa para los correos salientes de la aplicación. La contraseña se guarda cifrada y nunca se vuelve a mostrar.
+                Esta configuración SMTP se usa para los correos salientes de la aplicación. La contraseña se guarda cifrada y nunca se vuelve a mostrar. Las preferencias siguientes aplican globalmente y pueden limitar o preseleccionar el envío en cada flujo.
             </div>
 
             <div class="bg-white shadow sm:rounded-lg p-5">
@@ -103,6 +108,31 @@ const enviarPrueba = () => {
                         <TextInput id="mail_from_name" v-model="form.from_name" type="text" class="mt-1 block w-full" required />
                         <InputError :message="form.errors.from_name" class="mt-1" />
                     </div>
+
+                    <div class="sm:col-span-2 border-t pt-4">
+                        <h4 class="text-sm font-semibold text-gray-900">Envíos automáticos y valores predeterminados</h4>
+                        <p class="mt-1 text-xs text-gray-500">Las opciones marcadas como predeterminadas solo establecen el estado inicial del checkbox al emitir.</p>
+                    </div>
+
+                    <label class="sm:col-span-2 flex items-start gap-3 rounded-md border border-gray-200 p-3">
+                        <input v-model="form.auto_send_invoices" type="checkbox" class="mt-0.5 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                        <span><span class="block text-sm font-medium text-gray-800">Factura — permitir envío automático</span><span class="block text-xs text-gray-500">Al activarlo, las facturas se envían según la preferencia de email de cada cuenta; las facturas de carga directa se envían si la cuenta tiene email.</span><InputError :message="form.errors.auto_send_invoices" class="mt-1" /></span>
+                    </label>
+
+                    <label class="sm:col-span-2 flex items-start gap-3 rounded-md border border-gray-200 p-3">
+                        <input v-model="form.auto_send_receipts_default" type="checkbox" class="mt-0.5 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                        <span><span class="block text-sm font-medium text-gray-800">Recibo — enviar por defecto</span><span class="block text-xs text-gray-500">Deja preseleccionado “Enviar recibo por email” al registrar un recibo; el operador puede cambiarlo antes de guardar.</span><InputError :message="form.errors.auto_send_receipts_default" class="mt-1" /></span>
+                    </label>
+
+                    <label class="sm:col-span-2 flex items-start gap-3 rounded-md border border-gray-200 p-3">
+                        <input v-model="form.auto_send_delivery_sheets" type="checkbox" class="mt-0.5 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                        <span><span class="block text-sm font-medium text-gray-800">Hoja de ruta — notificaciones automáticas por email</span><span class="block text-xs text-gray-500">Al cerrar la hoja, envía el aviso a la empresa y la notificación de entrega a los destinatarios. No afecta los avisos por WhatsApp.</span><InputError :message="form.errors.auto_send_delivery_sheets" class="mt-1" /></span>
+                    </label>
+
+                    <label class="sm:col-span-2 flex items-start gap-3 rounded-md border border-gray-200 p-3">
+                        <input v-model="form.auto_send_pre_receipts_default" type="checkbox" class="mt-0.5 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
+                        <span><span class="block text-sm font-medium text-gray-800">Pre-recibo — enviar recibo por defecto</span><span class="block text-xs text-gray-500">Deja preseleccionado el envío de recibo por email al confirmar un pre-recibo; el operador puede desmarcarlo.</span><InputError :message="form.errors.auto_send_pre_receipts_default" class="mt-1" /></span>
+                    </label>
 
                     <div class="sm:col-span-2 flex justify-end">
                         <PrimaryButton :disabled="form.processing">{{ form.processing ? 'Guardando...' : 'Guardar configuración' }}</PrimaryButton>

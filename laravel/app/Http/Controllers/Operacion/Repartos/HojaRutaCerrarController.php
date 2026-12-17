@@ -10,6 +10,8 @@ use App\Models\HojaRuta;
 use App\Models\PreRecibo;
 use App\Models\PreReciboAplicacion;
 use App\Models\PreReciboItem;
+use App\Services\Mail\CompanyEmailRecipients;
+use App\Services\Mail\MailDeliveryPreferences;
 use App\Services\Moneda\TipoCambioResolver;
 use App\Services\WhatsApp\WhatsAppClient;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\Mail;
 
 class HojaRutaCerrarController extends Controller
 {
-    public function __invoke(Request $request, HojaRuta $hoja, TipoCambioResolver $tipoCambioResolver): RedirectResponse
+    public function __invoke(Request $request, HojaRuta $hoja, TipoCambioResolver $tipoCambioResolver, MailDeliveryPreferences $mailPreferences, CompanyEmailRecipients $emailRecipients): RedirectResponse
     {
         $request->validate([
             'confirm' => ['required', 'boolean'],
@@ -148,7 +150,12 @@ class HojaRutaCerrarController extends Controller
 
         // Send notifications after closing (best-effort, outside transaction)
         if (! $yaCerrada) {
-            $this->enviarNotificaciones($hoja, $empresa);
+            $this->enviarNotificaciones(
+                $hoja,
+                $mailPreferences->enabled('auto_send_delivery_sheets'),
+                $emailRecipients->resolve($empresa, 'hojas_ruta', $empresa->email),
+                $emailRecipients->configured($empresa, 'hojas_ruta'),
+            );
         }
 
         return redirect()->route('operacion.repartos.hojas.show', $hoja)
@@ -157,23 +164,22 @@ class HojaRutaCerrarController extends Controller
                 : 'Hoja de ruta cerrada.');
     }
 
-    private function enviarNotificaciones(HojaRuta $hoja, Empresa $empresa): array
+    private function enviarNotificaciones(HojaRuta $hoja, bool $enviarEmail, array $emailsEmpresa, array $emailsHojaRuta): array
     {
         $emailCount = 0;
         $whatsappCount = 0;
         $resultados = [];
         $empresaEmailEnviado = false;
 
-        $empresaEmail = trim((string) $empresa->email);
-        if ($empresaEmail !== '') {
+        if ($enviarEmail && $emailsEmpresa !== []) {
             try {
-                Mail::to($empresaEmail)->send(new HojaRutaCierreMail($hoja));
+                Mail::to($emailsEmpresa)->send(new HojaRutaCierreMail($hoja));
                 $emailCount++;
                 $empresaEmailEnviado = true;
             } catch (\Throwable $e) {
                 Log::error('Error enviando aviso de cierre de hoja de ruta', [
                     'hoja_ruta_id' => $hoja->id,
-                    'to' => $empresaEmail,
+                    'to' => $emailsEmpresa,
                     'error' => $e->getMessage(),
                 ]);
             }
@@ -192,19 +198,22 @@ class HojaRutaCerrarController extends Controller
             }
 
             $toEmail = $item->email_contacto ?: $item->entregaCuenta?->email;
+            $emailsEntrega = $emailsHojaRuta !== []
+                ? $emailsHojaRuta
+                : (filter_var(trim((string) $toEmail), FILTER_VALIDATE_EMAIL) ? [trim((string) $toEmail)] : []);
             $toWhatsapp = $item->entregaCuenta?->whatsapp_numero;
 
             $itemResult = ['item_id' => $item->id, 'email' => false, 'whatsapp' => false];
 
-            if ($toEmail) {
+            if ($enviarEmail && $emailsEntrega !== []) {
                 try {
-                    Mail::to($toEmail)->send(new EntregaNotificacionMail($item, ''));
+                    Mail::to($emailsEntrega)->send(new EntregaNotificacionMail($item, ''));
                     $itemResult['email'] = true;
                     $emailCount++;
                 } catch (\Throwable $e) {
                     Log::error('Error enviando email de entrega', [
                         'item_id' => $item->id,
-                        'to' => $toEmail,
+                        'to' => $emailsEntrega,
                         'error' => $e->getMessage(),
                     ]);
                 }
@@ -235,7 +244,7 @@ class HojaRutaCerrarController extends Controller
         return [
             'email_count' => $emailCount,
             'whatsapp_count' => $whatsappCount,
-            'empresa_email_configurado' => $empresaEmail !== '',
+            'empresa_email_configurado' => $emailsEmpresa !== [],
             'empresa_email_enviado' => $empresaEmailEnviado,
         ];
     }

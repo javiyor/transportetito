@@ -16,7 +16,9 @@ use App\Models\ReciboItem;
 use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
 use App\Services\Contabilidad\ContabilizadorService;
+use App\Services\Mail\CompanyEmailRecipients;
 use App\Services\Moneda\TipoCambioResolver;
+use App\Services\Navigation\SafeInternalReturnUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -30,7 +32,7 @@ class CuentaCorrienteReciboStoreController extends Controller
         private ContabilizadorService $contabilizador
     ) {}
 
-    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, TipoCambioResolver $tipoCambioResolver): RedirectResponse
+    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, TipoCambioResolver $tipoCambioResolver, CompanyEmailRecipients $emailRecipients, SafeInternalReturnUrl $returnUrl): RedirectResponse
     {
         abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
 
@@ -275,9 +277,11 @@ class CuentaCorrienteReciboStoreController extends Controller
 
         if (! empty($data['send_email'])) {
             try {
-                $cuentaEmail = $cuenta->email;
-                if ($cuentaEmail) {
-                    Mail::to($cuentaEmail)->send(new ReciboConfirmadoMail($recibo));
+                $emails = $cuenta->empresa
+                    ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->email)
+                    : (filter_var((string) $cuenta->email, FILTER_VALIDATE_EMAIL) ? [$cuenta->email] : []);
+                if ($emails !== []) {
+                    Mail::to($emails)->send(new ReciboConfirmadoMail($recibo));
                 }
             } catch (\Throwable $e) {
                 Log::error('Error enviando email de recibo manual', [
@@ -287,6 +291,8 @@ class CuentaCorrienteReciboStoreController extends Controller
             }
         }
 
-        return redirect()->route('cobranzas.recibos.show', $recibo->id)->with('success', 'Recibo emitido.');
+        $fallback = route('cobranzas.recibos.show', $recibo->id);
+
+        return redirect()->to($returnUrl->resolve($request, $fallback))->with('flash.success', 'Recibo emitido.');
     }
 }

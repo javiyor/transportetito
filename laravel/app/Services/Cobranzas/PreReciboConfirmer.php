@@ -2,6 +2,7 @@
 
 namespace App\Services\Cobranzas;
 
+use App\Mail\ReciboConfirmadoMail;
 use App\Models\AsientoContable;
 use App\Models\AsientoLinea;
 use App\Models\Cheque;
@@ -10,9 +11,9 @@ use App\Models\CuentaContable;
 use App\Models\Empresa;
 use App\Models\PreRecibo;
 use App\Models\Recibo;
-use App\Mail\ReciboConfirmadoMail;
 use App\Models\ReciboAplicacion;
 use App\Models\ReciboItem;
+use App\Services\Mail\CompanyEmailRecipients;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -20,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class PreReciboConfirmer
 {
+    public function __construct(private CompanyEmailRecipients $emailRecipients) {}
+
     public function confirm(PreRecibo $preRecibo, int $userId): Recibo
     {
         return DB::transaction(function () use ($preRecibo, $userId) {
@@ -162,10 +165,12 @@ class PreReciboConfirmer
     public function sendEmail(Recibo $recibo): void
     {
         try {
-            $cuenta = $recibo->cuenta()->with('tercero:id,razon_social,cuit')->first();
-            $email = $cuenta?->email;
-            if ($email) {
-                Mail::to($email)->send(new ReciboConfirmadoMail($recibo));
+            $recibo->loadMissing(['cuenta.tercero:id,razon_social,cuit', 'empresa']);
+            $emails = $recibo->empresa
+                ? $this->emailRecipients->resolve($recibo->empresa, 'pre_recibos', $recibo->cuenta?->email)
+                : [];
+            if ($emails !== []) {
+                Mail::to($emails)->send(new ReciboConfirmadoMail($recibo));
             }
         } catch (\Throwable $e) {
             Log::error('Error enviando email de recibo', [

@@ -13,18 +13,21 @@ use App\Models\ReciboAplicacion;
 use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
 use App\Services\Cobranzas\SaldoNotasCreditoService;
+use App\Services\Mail\CompanyEmailRecipients;
+use App\Services\Mail\MailDeliveryPreferences;
+use App\Services\Navigation\SafeInternalReturnUrl;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CuentaCorrienteShowController extends Controller
 {
-    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, SaldoNotasCreditoService $saldoNotasCredito): Response
+    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, SaldoNotasCreditoService $saldoNotasCredito, MailDeliveryPreferences $mailPreferences, CompanyEmailRecipients $emailRecipients, SafeInternalReturnUrl $returnUrl): Response
     {
         abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
         $empresaId = (int) $cuenta->empresa_id;
 
-        $cuenta->load(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre']);
+        $cuenta->load(['empresa:id,razon_social,email,emails_recibos', 'tercero:id,cuit,razon_social', 'zona:id,nombre']);
 
         $movimientosRaw = CtaCteMovimiento::query()
             ->where('empresa_id', $empresaId)
@@ -241,6 +244,11 @@ class CuentaCorrienteShowController extends Controller
                 'saldo_a_cancelar' => round($saldoTotal - $retencionesSum, 2),
             ],
             'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
+            'mailPreferences' => $mailPreferences->defaults(),
+            'receiptEmailAvailable' => $cuenta->empresa
+                ? $emailRecipients->resolve($cuenta->empresa, 'recibos', $cuenta->email) !== []
+                : filter_var((string) $cuenta->email, FILTER_VALIDATE_EMAIL) !== false,
+            'returnTo' => $returnUrl->resolve($request, route('cobranzas.ctacte.index')),
         ]);
     }
 }

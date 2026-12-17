@@ -1,7 +1,6 @@
 <script setup>
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import BackLink from '@/Components/BackLink.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DialogModal from '@/Components/DialogModal.vue';
@@ -43,6 +42,9 @@ const props = defineProps({
     comprobantes: Array,
     saldos: Object,
     bancos: Array,
+    mailPreferences: Object,
+    receiptEmailAvailable: Boolean,
+    returnTo: String,
 });
 
 const roles = computed(() => page.props.tt?.roles || []);
@@ -61,7 +63,7 @@ const reciboForm = useForm({
     fecha: new Date().toISOString().slice(0, 10),
     moneda: 'ARS',
     comprobante_ids: [],
-    send_email: !!(props.cuenta?.email),
+    send_email: !!props.receiptEmailAvailable && props.mailPreferences?.auto_send_receipts_default !== false,
     retenciones: {
         iibb: { descripcion: '', importe: '' },
         iva: { descripcion: '', importe: '' },
@@ -266,7 +268,7 @@ const submitRecibo = () => {
     }
     const realIds = reciboForm.comprobante_ids.filter(id => Number.isInteger(Number(id)));
     reciboForm.comprobante_ids = realIds;
-    reciboForm.post(route('cobranzas.ctacte.recibos.store', props.cuenta.id), { preserveScroll: true });
+    reciboForm.post(route('cobranzas.ctacte.recibos.store', { cuenta: props.cuenta.id, return_to: props.returnTo }), { preserveScroll: true });
 };
 
 const imputarNotasCredito = () => {
@@ -428,7 +430,7 @@ const formatNum = (n) => {
                     <PrimaryButton :disabled="!cuenta.email || emailPendientesForm.processing" :title="cuenta.email ? `Enviar a ${cuenta.email}` : 'La cuenta no tiene email cargado'" @click="enviarPendientesPorEmail">
                         {{ emailPendientesForm.processing ? 'Enviando...' : 'Enviar pendientes por email' }}
                     </PrimaryButton>
-                    <BackLink><SecondaryButton>Volver</SecondaryButton></BackLink>
+                    <Link :href="returnTo"><SecondaryButton>Volver</SecondaryButton></Link>
                 </div>
             </div>
         </template>
@@ -549,7 +551,7 @@ const formatNum = (n) => {
                         </div>
 
                         <div class="flex items-center justify-between">
-                            <label v-if="cuenta.email" class="flex items-center gap-1.5 text-xs text-gray-700">
+                            <label v-if="receiptEmailAvailable" class="flex items-center gap-1.5 text-xs text-gray-700">
                                 <input type="checkbox" v-model="reciboForm.send_email" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500 size-3.5" />
                                 Enviar email
                             </label>

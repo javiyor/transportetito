@@ -450,14 +450,14 @@ class ManifiestoFacturarController extends Controller
         $emailsEnviados = 0;
         $emailsPendientes = 0;
         $emailsFallidos = 0;
-        if ($comprobanteIds !== []) {
+        if ($comprobanteIds !== [] && $mailer->automaticSendEnabled()) {
             Comprobante::query()
                 ->with('facturarCuenta')
                 ->whereIn('id', $comprobanteIds)
                 ->get()
                 ->each(function (Comprobante $comprobante) use ($mailer, &$emailsEnviados, &$emailsPendientes, &$emailsFallidos) {
-                    $email = trim((string) $comprobante->facturarCuenta?->email);
-                    if ($email === '') {
+                    $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->email);
+                    if ($emails === []) {
                         return;
                     }
 
@@ -470,7 +470,7 @@ class ManifiestoFacturarController extends Controller
                         return;
                     }
 
-                    if ($mailer->enviarA($comprobante, $email)) {
+                    if ($mailer->enviarAutomaticamenteA($comprobante, $emails)) {
                         $emailsEnviados++;
                     } else {
                         $emailsFallidos++;

@@ -8,13 +8,15 @@ import { computed } from 'vue';
 
 const props = defineProps({
     preRecibo: Object,
+    mailPreferences: Object,
+    receiptEmailAvailable: Boolean,
 });
 
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success);
 
 const confirmForm = useForm({
-    send_email: !!(props.preRecibo?.cuenta?.email),
+    send_email: !!props.receiptEmailAvailable && props.mailPreferences?.auto_send_pre_receipts_default !== false,
 });
 const confirmar = () => {
     confirmForm.post(route('cobranzas.pre-recibos.confirm', props.preRecibo.id));
@@ -43,7 +45,7 @@ const formatFecha = (value) => {
                     <a :href="route('cobranzas.pre-recibos.print', preRecibo.id)" target="_blank"><SecondaryButton>Imprimir / PDF</SecondaryButton></a>
                     <Link :href="route('cobranzas.recibos.index')"><SecondaryButton>Recibos</SecondaryButton></Link>
                     <BackLink><SecondaryButton>Volver</SecondaryButton></BackLink>
-                    <label v-if="preRecibo.estado !== 'confirmado' && preRecibo.cuenta?.email" class="flex items-center gap-2 text-sm text-gray-700">
+                    <label v-if="preRecibo.estado !== 'confirmado' && receiptEmailAvailable" class="flex items-center gap-2 text-sm text-gray-700">
                         <input type="checkbox" v-model="confirmForm.send_email" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
                         Enviar recibo por email
                     </label>

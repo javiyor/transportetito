@@ -5,7 +5,9 @@ namespace App\Services\Facturacion;
 use App\Mail\ComprobanteEmitidoMail;
 use App\Models\Comprobante;
 use App\Services\Arca\ArcaQrService;
+use App\Services\Mail\CompanyEmailRecipients;
 use App\Services\Mail\MailConfigurationService;
+use App\Services\Mail\MailDeliveryPreferences;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -15,24 +17,56 @@ class ComprobanteMailer
 {
     public function __construct(
         private MailConfigurationService $mailConfiguration,
+        private CompanyEmailRecipients $emailRecipients,
+        private MailDeliveryPreferences $mailPreferences,
         private ArcaQrService $qrService,
     ) {}
 
     public function enviarSiCorresponde(Comprobante $comprobante): void
     {
+        if (! $this->automaticSendEnabled()) {
+            return;
+        }
+
+        $comprobante->loadMissing(['facturarCuenta', 'empresa']);
         $cuenta = $comprobante->facturarCuenta;
-        if (! $cuenta) {
+        $configuredRecipients = $comprobante->empresa
+            ? $this->emailRecipients->configured($comprobante->empresa, 'facturas')
+            : [];
+        if ($configuredRecipients === [] && (! $cuenta?->enviar_comprobantes_por_email || ! $cuenta?->email)) {
             return;
         }
 
-        if (! $cuenta->enviar_comprobantes_por_email || ! $cuenta->email) {
-            return;
-        }
-
-        $this->enviarA($comprobante, $cuenta->email);
+        $this->enviarAutomaticamenteA(
+            $comprobante,
+            $this->recipientsFor($comprobante, 'facturas', $cuenta?->email),
+        );
     }
 
-    public function enviarA(Comprobante $comprobante, string $email): bool
+    public function automaticSendEnabled(): bool
+    {
+        return $this->mailPreferences->enabled('auto_send_invoices');
+    }
+
+    public function enviarAutomaticamenteA(Comprobante $comprobante, string|array $email): bool
+    {
+        if (! $this->automaticSendEnabled()) {
+            return false;
+        }
+
+        return $this->enviarA($comprobante, $email);
+    }
+
+    public function recipientsFor(Comprobante $comprobante, string $documentType, ?string $fallback = null): array
+    {
+        $comprobante->loadMissing('empresa');
+
+        return $comprobante->empresa
+            ? $this->emailRecipients->resolve($comprobante->empresa, $documentType, $fallback)
+            : (filter_var(trim((string) $fallback), FILTER_VALIDATE_EMAIL) ? [trim((string) $fallback)] : []);
+    }
+
+    public function enviarA(Comprobante $comprobante, string|array $email): bool
     {
         $this->mailConfiguration->loadAndApply();
         $mailer = (string) config('mail.default');

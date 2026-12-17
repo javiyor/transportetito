@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ConfiguracionCorreo;
 use App\Services\Mail\MailConfigurationService;
+use App\Services\Mail\MailDeliveryPreferences;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -15,7 +16,7 @@ use Throwable;
 
 class CorreoConfigController extends Controller
 {
-    public function index(): Response
+    public function index(MailDeliveryPreferences $preferences): Response
     {
         $settings = ConfiguracionCorreo::query()->find(1);
 
@@ -29,6 +30,7 @@ class CorreoConfigController extends Controller
                 'from_name' => $settings?->from_name ?: config('app.name'),
                 'password_configured' => filled($settings?->password),
             ],
+            'preferences' => $preferences->defaults(),
         ]);
     }
 
@@ -42,6 +44,10 @@ class CorreoConfigController extends Controller
             'password' => ['nullable', 'string', 'max:255'],
             'from_address' => ['required', 'email', 'max:255'],
             'from_name' => ['required', 'string', 'max:255'],
+            'auto_send_invoices' => ['required', 'boolean'],
+            'auto_send_receipts_default' => ['required', 'boolean'],
+            'auto_send_delivery_sheets' => ['required', 'boolean'],
+            'auto_send_pre_receipts_default' => ['required', 'boolean'],
         ]);
 
         $settings = ConfiguracionCorreo::query()->find(1);
@@ -57,6 +63,10 @@ class CorreoConfigController extends Controller
             'username' => trim((string) ($data['username'] ?? '')) ?: null,
             'from_address' => trim($data['from_address']),
             'from_name' => trim($data['from_name']),
+            'auto_send_invoices' => (bool) $data['auto_send_invoices'],
+            'auto_send_receipts_default' => (bool) $data['auto_send_receipts_default'],
+            'auto_send_delivery_sheets' => (bool) $data['auto_send_delivery_sheets'],
+            'auto_send_pre_receipts_default' => (bool) $data['auto_send_pre_receipts_default'],
         ]);
 
         if (trim((string) ($data['password'] ?? '')) !== '') {

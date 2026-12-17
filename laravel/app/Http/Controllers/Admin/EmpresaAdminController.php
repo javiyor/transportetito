@@ -44,6 +44,10 @@ class EmpresaAdminController extends Controller
 
             'telefono' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],
+            'emails_facturas' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_hojas_ruta' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'whatsapp' => ['nullable', 'string', 'max:64'],
             'sitio_web' => ['nullable', 'url', 'max:255'],
             'instagram_url' => ['nullable', 'url', 'max:255'],
@@ -59,7 +63,7 @@ class EmpresaAdminController extends Controller
             unset($data['logo']);
         }
 
-        foreach (['telefono', 'email', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce'] as $k) {
+        foreach (['telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce'] as $k) {
             if (array_key_exists($k, $data) && trim((string) $data[$k]) === '') {
                 $data[$k] = null;
             }
@@ -96,6 +100,10 @@ class EmpresaAdminController extends Controller
 
             'telefono' => ['nullable', 'string', 'max:64'],
             'email' => ['nullable', 'email', 'max:255'],
+            'emails_facturas' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_hojas_ruta' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
+            'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'whatsapp' => ['nullable', 'string', 'max:64'],
             'sitio_web' => ['nullable', 'url', 'max:255'],
             'instagram_url' => ['nullable', 'url', 'max:255'],
@@ -114,7 +122,7 @@ class EmpresaAdminController extends Controller
             unset($data['logo']);
         }
 
-        foreach (['telefono', 'email', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce'] as $k) {
+        foreach (['telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce'] as $k) {
             if (array_key_exists($k, $data) && trim((string) $data[$k]) === '') {
                 $data[$k] = null;
             }
@@ -209,5 +217,20 @@ class EmpresaAdminController extends Controller
             'empresa' => $empresa->only(['id', 'razon_social', 'cuit', 'arca_env']),
             'checks' => $checks,
         ]);
+    }
+
+    private function emailListRule(): \Closure
+    {
+        return static function (string $attribute, mixed $value, \Closure $fail): void {
+            $emails = preg_split('/[,;\r\n]+/', (string) $value) ?: [];
+            foreach ($emails as $email) {
+                $email = trim($email);
+                if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                    $fail('Ingresá direcciones válidas separadas por coma o punto y coma.');
+
+                    return;
+                }
+            }
+        };
     }
 }

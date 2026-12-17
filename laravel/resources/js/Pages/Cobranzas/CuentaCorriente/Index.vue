@@ -1,7 +1,7 @@
 <script setup>
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { formatNum } from '@/Utils/format.js';
 
 const props = defineProps({
@@ -16,6 +16,10 @@ const props = defineProps({
     reportMeta: Object,
     puede_ver_todas_empresas: Boolean,
 });
+
+const page = usePage();
+const flashSuccess = computed(() => page.props.tt?.flash?.success || page.props.flash?.success || null);
+const returnToIndex = computed(() => page.url || route('cobranzas.ctacte.index'));
 
 const form = useForm({
     filtro: props.filters?.filtro || 'con_saldo',
@@ -128,6 +132,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
         </template>
 
         <div class="max-w-7xl mx-auto py-2 sm:px-6 lg:px-8 space-y-1">
+            <div v-if="flashSuccess" class="rounded-md border border-green-200 bg-green-50 p-2 text-xs text-green-800">{{ flashSuccess }}</div>
             <div class="bg-white shadow sm:rounded-lg p-2">
                 <div class="grid grid-cols-2 sm:grid-cols-8 gap-1.5">
                     <div>
@@ -211,7 +216,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                 <div v-if="form.ver_todas_empresas" class="text-[10px] font-medium text-indigo-700 truncate">{{ c.empresa || '-' }}</div>
                             </div>
                             <div class="flex items-center gap-1 shrink-0">
-                                <Link class="text-[11px] text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.show', c.id)">Ver</Link>
+                                <Link class="text-[11px] text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.show', { cuenta: c.id, return_to: returnToIndex })">Ver</Link>
                                 <button v-if="c.docs_count" class="text-[11px] text-indigo-600 hover:text-indigo-800" @click="toggleExpand(c.id)">{{ expandedRows[c.id] ? '−' : '+' + c.docs_count }}</button>
                             </div>
                         </div>
@@ -286,7 +291,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                         <span v-else class="text-[10px] text-gray-400">0</span>
                                     </td>
                                     <td class="sticky right-0 bg-white px-1 py-1 text-right text-[10px]">
-                                        <Link class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.show', c.id)">Ver</Link>
+                                        <Link class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.show', { cuenta: c.id, return_to: returnToIndex })">Ver</Link>
                                     </td>
                                 </tr>
                                 <tr v-if="expandedRows[c.id] && (c.docs_pendientes?.length || c.notas_credito?.length)" :class="c.resaltar ? 'bg-red-50/50' : 'bg-gray-50'">

@@ -10,6 +10,8 @@ use chillerlan\QRCode\QROptions;
 
 class ArcaQrService
 {
+    public function __construct(private ArcaReceptorDocumentResolver $receptorDocumentResolver) {}
+
     public function generar(Comprobante $comprobante): ?string
     {
         if (!$comprobante->arca_cae || !$comprobante->arca_tipo_cbte) {
@@ -41,6 +43,10 @@ class ArcaQrService
 
         $empresa = $comprobante->empresa;
         $receptor = $comprobante->facturarCuenta?->tercero;
+        [$tipoDocumentoReceptor, $numeroDocumentoReceptor] = $this->receptorDocumentResolver->resolve(
+            $receptor?->condicion_iva,
+            $receptor?->cuit,
+        );
 
         $tipoCmp = (int) $comprobante->arca_tipo_cbte;
         $moneda = match ($comprobante->moneda) {
@@ -61,8 +67,8 @@ class ArcaQrService
             'importe' => (float) ($comprobante->total ?: 0),
             'moneda' => $moneda,
             'ctz' => (float) (($comprobante->detalle_facturacion['calculo']['cotizacion']['tasa_ars'] ?? $comprobante->detalle_facturacion['cotizacion']['tasa_ars'] ?? 1)),
-            'tipoDocRec' => 80,
-            'nroDocRec' => (int) preg_replace('/[^0-9]/', '', $receptor?->cuit ?? '0'),
+            'tipoDocRec' => $tipoDocumentoReceptor,
+            'nroDocRec' => $numeroDocumentoReceptor,
             'tipoCodAut' => 'E',
             'codAut' => (int) $comprobante->arca_cae,
         ];

@@ -176,6 +176,18 @@ const cuentaFacturada = computed(() => {
     const id = form.facturar_a_destino ? form.destino_cuenta_id : form.origen_cuenta_id;
     return (props.cuentas || []).find((cuenta) => String(cuenta.id) === String(id)) || null;
 });
+const condicionIvaCuenta = (cuenta) => cuenta?.tercero?.condicion_iva
+    || props.condicionesIva?.find((condicion) => String(condicion.id) === String(cuenta?.tercero?.condicion_iva_id))?.nombre
+    || '';
+const esConsumidorFinal = (cuenta) => {
+    const condicion = condicionIvaCuenta(cuenta)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+
+    return ['cf', 'consumidor final', 'consumidor_final'].includes(condicion);
+};
 const aplicarEmpresaFacturadoraPreferida = () => {
     const preferidaId = cuentaFacturada.value?.tercero?.empresa_facturadora_preferida_id;
     const empresaPermitida = (props.empresasFacturadoras || []).find((empresa) => String(empresa.id) === String(preferidaId));
@@ -619,8 +631,11 @@ const verificarCuitYEnviar = async () => {
     const cuentas = cuentasAValidar.value;
     const faltanCuentas = !form.origen_cuenta_id || !form.destino_cuenta_id;
     const cuentaObligatoria = cuentaFacturada.value;
-    const cuitObligatorioInvalido = !cuentaObligatoria
-        || String(cuentaObligatoria.tercero?.cuit || '').replace(/\D/g, '').length !== 11;
+    const documentoFacturacion = String(cuentaObligatoria?.tercero?.cuit || '').replace(/\D/g, '');
+    const documentoValido = esConsumidorFinal(cuentaObligatoria)
+        ? documentoFacturacion === '' || [7, 8, 11].includes(documentoFacturacion.length)
+        : documentoFacturacion.length === 11;
+    const cuitObligatorioInvalido = !cuentaObligatoria || !documentoValido;
 
     if (faltanCuentas || !cuentas.length || cuitObligatorioInvalido) {
         cuitCheckModal.value = {
@@ -630,7 +645,7 @@ const verificarCuitYEnviar = async () => {
             aviso: '',
             error: faltanCuentas || !cuentas.length
                 ? 'Seleccione remitente y destinatario antes de emitir.'
-                : `La cuenta que recibe la factura (${cuentaObligatoria?.nombre_cuenta || cuentaObligatoria?.tercero?.razon_social || ''}) no tiene un CUIT válido de 11 dígitos. Corrija ese dato para poder emitir.`,
+                : `La cuenta que recibe la factura (${cuentaObligatoria?.nombre_cuenta || cuentaObligatoria?.tercero?.razon_social || ''}) necesita un CUIT válido; si es Consumidor Final, puede dejar el documento vacío o ingresar un DNI de 7 u 8 dígitos.`,
             cuentaIds: cuentas.map((item) => item.id),
             key: '',
             checks: [],
@@ -791,6 +806,7 @@ const confirmarActualizacionArca = () => {
                             <div v-if="arcaTipoOpciones.length" class="mt-1 text-[11px] text-gray-500">Sugerido según IVA de la empresa y del cliente.</div>
                             <div v-else-if="!cotizacionesLoading" class="mt-1 text-[11px] text-red-600">Seleccioná origen y destino para ver las opciones ARCA.</div>
                             <InputError :message="form.errors.tipo_arca" />
+                            <InputError :message="form.errors.cuit_cliente" />
                         </div>
 
                         <div>
@@ -1052,7 +1068,7 @@ const confirmarActualizacionArca = () => {
                             <SecondaryButton type="button">Cancelar</SecondaryButton>
                         </BackLink>
                         <PrimaryButton :disabled="form.processing || !form.origen_cuenta_id || !form.destino_cuenta_id || !form.tipo_arca || !arcaTipoOpciones.length || items.length === 0">
-                            Verificar CUIT y emitir factura <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
+                            Verificar datos fiscales y emitir factura <kbd class="ml-1 rounded border border-white/40 px-1 py-0.5 text-[9px] font-normal">F8</kbd>
                         </PrimaryButton>
                     </div>
                     </div>
@@ -1141,9 +1157,9 @@ const confirmarActualizacionArca = () => {
             <template #title>Verificación de CUIT en ARCA</template>
             <template #content>
                 <div class="space-y-3">
-                    <p class="text-sm text-gray-700">Se verifica obligatoriamente en ARCA el cliente al que se factura. La verificación del otro cliente es informativa.</p>
+                    <p class="text-sm text-gray-700">Si el cliente facturado es Consumidor Final, se acepta el documento vacío o un DNI de 7 u 8 dígitos sin consultar el padrón. Para las demás condiciones se verifica el CUIT en ARCA.</p>
                     <div v-if="cuitCheckModal.loading" class="rounded-md bg-blue-50 p-3 text-sm text-blue-800">
-                        Consultando los CUIT de remitente y destinatario en el padrón de ARCA...
+                        Consultando los datos fiscales de remitente y destinatario en el padrón de ARCA...
                     </div>
                     <div v-if="cuitCheckModal.error" class="rounded-md bg-red-50 p-3 text-sm text-red-800">
                         {{ cuitCheckModal.error }}
@@ -1157,9 +1173,10 @@ const confirmarActualizacionArca = () => {
                         </p>
                         <div v-for="check in cuitCheckModal.checks" :key="check.cuenta_id" class="rounded-md border border-gray-200">
                             <div class="border-b border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800">
-                                {{ check.cuenta_nombre || 'Cliente' }} · CUIT {{ check.cuit }}
+                                {{ check.cuenta_nombre || 'Cliente' }} · {{ esConsumidorFinal((props.cuentas || []).find((cuenta) => String(cuenta.id) === String(check.cuenta_id))) && String(check.cuit || '').replace(/\D/g, '').length !== 11 ? (check.cuit ? 'DNI' : 'Sin documento') : 'CUIT' }} {{ check.cuit || '' }}
                             </div>
                             <div v-if="check.error" class="px-3 py-2 text-sm text-amber-800">No se pudieron verificar los datos en ARCA: {{ check.error }}</div>
+                            <div v-else-if="check.skip_arca" class="px-3 py-2 text-sm text-green-700">Consumidor Final: no se requiere consulta al padrón.</div>
                             <div v-else-if="!check.cambios?.length" class="px-3 py-2 text-sm text-green-700">Los datos coinciden con ARCA.</div>
                             <div v-else class="overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200 text-sm">

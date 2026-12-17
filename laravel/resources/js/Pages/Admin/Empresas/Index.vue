@@ -34,6 +34,10 @@ const createForm = useForm({
 
     telefono: '',
     email: '',
+    emails_facturas: '',
+    emails_recibos: '',
+    emails_hojas_ruta: '',
+    emails_pre_recibos: '',
     whatsapp: '',
     sitio_web: '',
     instagram_url: '',
@@ -58,7 +62,7 @@ const submitCreate = () => {
     createForm.post(route('admin.empresas.store'), {
         preserveScroll: true,
         onSuccess: () => {
-            createForm.reset('razon_social', 'cuit', 'cbu_fce', 'condicion_iva_id', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'logo');
+            createForm.reset('razon_social', 'cuit', 'cbu_fce', 'condicion_iva_id', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'logo');
             createLogoPreview.value = null;
         },
     });
@@ -81,6 +85,10 @@ const editForm = useForm({
 
     telefono: '',
     email: '',
+    emails_facturas: '',
+    emails_recibos: '',
+    emails_hojas_ruta: '',
+    emails_pre_recibos: '',
     whatsapp: '',
     sitio_web: '',
     instagram_url: '',
@@ -109,6 +117,10 @@ const openEdit = (e) => {
 
     editForm.telefono = e.telefono || '';
     editForm.email = e.email || '';
+    editForm.emails_facturas = e.emails_facturas || '';
+    editForm.emails_recibos = e.emails_recibos || '';
+    editForm.emails_hojas_ruta = e.emails_hojas_ruta || '';
+    editForm.emails_pre_recibos = e.emails_pre_recibos || '';
     editForm.whatsapp = e.whatsapp || '';
     editForm.sitio_web = e.sitio_web || '';
     editForm.instagram_url = e.instagram_url || '';
@@ -244,6 +256,31 @@ const confirmDelete = (e) => {
                         <InputLabel value="Email" />
                         <TextInput v-model="createForm.email" type="email" class="mt-1 block w-full" />
                         <InputError class="mt-2" :message="createForm.errors.email" />
+                    </div>
+
+                    <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-gray-200 p-3">
+                        <div class="sm:col-span-2 text-sm font-medium text-gray-800">Destinatarios por tipo de documento</div>
+                        <div>
+                            <InputLabel value="Facturas" />
+                            <TextInput v-model="createForm.emails_facturas" type="text" class="mt-1 block w-full" placeholder="facturas@empresa.com, administracion@empresa.com" />
+                            <InputError class="mt-2" :message="createForm.errors.emails_facturas" />
+                        </div>
+                        <div>
+                            <InputLabel value="Recibos" />
+                            <TextInput v-model="createForm.emails_recibos" type="text" class="mt-1 block w-full" placeholder="cobranzas@empresa.com" />
+                            <InputError class="mt-2" :message="createForm.errors.emails_recibos" />
+                        </div>
+                        <div>
+                            <InputLabel value="Hojas de ruta" />
+                            <TextInput v-model="createForm.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="logistica@empresa.com" />
+                            <InputError class="mt-2" :message="createForm.errors.emails_hojas_ruta" />
+                        </div>
+                        <div>
+                            <InputLabel value="Pre-recibos" />
+                            <TextInput v-model="createForm.emails_pre_recibos" type="text" class="mt-1 block w-full" placeholder="pre-recibos@empresa.com" />
+                            <InputError class="mt-2" :message="createForm.errors.emails_pre_recibos" />
+                        </div>
+                        <p class="sm:col-span-2 text-xs text-gray-500">Admiten varios destinatarios separados por coma o punto y coma. Cuando se configura una dirección para un tipo, reemplaza al destinatario habitual; si queda vacío, se conserva el envío habitual.</p>
                     </div>
                     <div>
                         <InputLabel value="WhatsApp" />
@@ -415,6 +452,31 @@ const confirmDelete = (e) => {
                         <InputLabel value="Email" class="!text-xs" />
                         <TextInput v-model="editForm.email" type="email" class="mt-0.5 block w-full text-sm py-1" />
                         <InputError class="mt-1 text-xs" :message="editForm.errors.email" />
+                    </div>
+
+                    <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-md border border-gray-200 p-2">
+                        <div class="sm:col-span-2 text-xs font-semibold text-gray-800">Destinatarios por tipo de documento</div>
+                        <div>
+                            <InputLabel value="Facturas" class="!text-xs" />
+                            <TextInput v-model="editForm.emails_facturas" type="text" class="mt-0.5 block w-full text-sm py-1" placeholder="facturas@empresa.com; administracion@empresa.com" />
+                            <InputError class="mt-1 text-xs" :message="editForm.errors.emails_facturas" />
+                        </div>
+                        <div>
+                            <InputLabel value="Recibos" class="!text-xs" />
+                            <TextInput v-model="editForm.emails_recibos" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                            <InputError class="mt-1 text-xs" :message="editForm.errors.emails_recibos" />
+                        </div>
+                        <div>
+                            <InputLabel value="Hojas de ruta" class="!text-xs" />
+                            <TextInput v-model="editForm.emails_hojas_ruta" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                            <InputError class="mt-1 text-xs" :message="editForm.errors.emails_hojas_ruta" />
+                        </div>
+                        <div>
+                            <InputLabel value="Pre-recibos" class="!text-xs" />
+                            <TextInput v-model="editForm.emails_pre_recibos" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                            <InputError class="mt-1 text-xs" :message="editForm.errors.emails_pre_recibos" />
+                        </div>
+                        <p class="sm:col-span-2 text-[11px] text-gray-500">Varios destinatarios separados por coma o punto y coma. Si se configura este campo, reemplaza al destinatario habitual de ese documento.</p>
                     </div>
                     <div>
                         <InputLabel value="WhatsApp" class="!text-xs" />

@@ -12,6 +12,7 @@ use App\Models\Pedido;
 use App\Models\TarifaRelacion;
 use App\Models\Tercero;
 use App\Models\TerceroCuenta;
+use App\Services\Arca\ArcaReceptorDocumentResolver;
 use App\Services\Arca\ArcaTipoComprobanteResolver;
 use App\Services\Arca\WsfeClient;
 use App\Services\Cobranzas\ContrarreembolsoService;
@@ -33,6 +34,7 @@ class CargaDirectaStoreController extends Controller
         ContrarreembolsoService $contrarreembolso,
         WsfeClient $wsfe,
         ArcaTipoComprobanteResolver $arcaTipos,
+        ArcaReceptorDocumentResolver $receptorDocumentResolver,
     ): Response {
         $empresaCuentasId = (int) $request->user()->current_empresa_id;
         abort_unless($empresaCuentasId, 403);
@@ -102,6 +104,15 @@ class CargaDirectaStoreController extends Controller
             (int) $cuentaDestino->tercero_id,
         );
         $cuentaFacturacion->loadMissing('tercero');
+        try {
+            $receptorDocumentResolver->resolve(
+                $cuentaFacturacion->tercero?->condicion_iva,
+                $cuentaFacturacion->tercero?->cuit,
+            );
+        } catch (\RuntimeException $exception) {
+            return back()->withErrors(['cuit_cliente' => $exception->getMessage()])->withInput();
+        }
+
         $opcionesArca = $arcaTipos->opcionesFactura(
             $empresa->condicion_iva,
             $cuentaFacturacion->tercero?->condicion_iva,
@@ -343,15 +354,16 @@ class CargaDirectaStoreController extends Controller
             }
         }
 
-        $comprobante->load('facturarCuenta');
-        $emailDestino = trim((string) $comprobante->facturarCuenta?->email);
-        $emailSolicitado = $emailDestino !== '';
+        $comprobante->load(['facturarCuenta', 'empresa']);
+        $emailDestinatarios = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->email);
+        $emailDestino = implode(', ', $emailDestinatarios);
+        $emailSolicitado = $emailDestinatarios !== [];
         $emailResultado = null;
         $puedeEnviarEmail = $comprobante->estado === 'emitida'
             && (! $comprobante->requiere_autorizacion_arca || (bool) $comprobante->arca_cae);
 
-        if ($emailSolicitado && $puedeEnviarEmail) {
-            $emailResultado = $mailer->enviarA($comprobante, $emailDestino);
+        if ($emailSolicitado && $puedeEnviarEmail && $mailer->automaticSendEnabled()) {
+            $emailResultado = $mailer->enviarAutomaticamenteA($comprobante, $emailDestinatarios);
         } elseif ($emailSolicitado) {
             $emailResultado = false;
         }
@@ -363,7 +375,9 @@ class CargaDirectaStoreController extends Controller
 
         if ($emailSolicitado) {
             if (! $emailResultado) {
-                if (! $puedeEnviarEmail) {
+                if (! $mailer->automaticSendEnabled()) {
+                    $detalleCorreo = 'El envío automático de facturas está desactivado en Configuración de correo.';
+                } elseif (! $puedeEnviarEmail) {
                     $detalleCorreo = 'La factura se enviará cuando tenga autorización de ARCA.';
                 } else {
                     $mailDriver = (string) config('mail.default');

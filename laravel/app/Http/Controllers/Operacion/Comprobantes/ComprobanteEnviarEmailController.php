@@ -20,16 +20,16 @@ class ComprobanteEnviarEmailController extends Controller
         }
 
         $comprobante->load('facturarCuenta');
-        $email = trim((string) $comprobante->facturarCuenta?->email);
+        $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->email);
 
-        if ($email === '') {
-            return back()->with('flash.error', 'La cuenta facturada no tiene un email cargado.');
+        if ($emails === []) {
+            return back()->with('flash.error', 'No hay destinatarios de email configurados para este comprobante.');
         }
 
-        if (! $mailer->enviarA($comprobante, $email)) {
+        if (! $mailer->enviarA($comprobante, $emails)) {
             return back()->with('flash.error', 'No se pudo enviar el comprobante por email. Revisá la configuración de correo.');
         }
 
-        return back()->with('flash.success', "Comprobante enviado a {$email}.");
+        return back()->with('flash.success', 'Comprobante enviado a '.implode(', ', $emails).'.');
     }
 }
