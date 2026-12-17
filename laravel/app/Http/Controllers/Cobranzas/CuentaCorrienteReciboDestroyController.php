@@ -54,9 +54,13 @@ class CuentaCorrienteReciboDestroyController extends Controller
                 ->where('referencia_id', $recibo->id)
                 ->delete();
 
-            // Borrar asiento contable del recibo (si existe)
-            $asiento = AsientoContable::where('referencia_tipo', 'recibo')->where('referencia_id', $recibo->id)->first();
-            if ($asiento) {
+            // Un recibo puede tener más de un asiento asociado por contabilizaciones previas.
+            $asientos = AsientoContable::query()
+                ->where('empresa_id', $empresaId)
+                ->where('referencia_tipo', 'recibo')
+                ->where('referencia_id', $recibo->id)
+                ->get();
+            foreach ($asientos as $asiento) {
                 AsientoLinea::where('asiento_id', $asiento->id)->delete();
                 $asiento->delete();
             }

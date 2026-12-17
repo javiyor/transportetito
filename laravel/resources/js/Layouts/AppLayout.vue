@@ -147,7 +147,7 @@ const applyPwaUpdate = () => {
                                         </template>
 
                                         <template #content>
-                                            <DropdownLink :href="route('operacion.repartos.hojas.index')">Repartos</DropdownLink>
+                                            <DropdownLink :href="route('operacion.repartos.hojas.index')">Hojas de Ruta</DropdownLink>
                                             <DropdownLink :href="route('operacion.resumen-fletes')">Resumen fletes</DropdownLink>
                                             <DropdownLink :href="route('operacion.fletes.index')">Fletes</DropdownLink>
                                         </template>
@@ -452,7 +452,7 @@ const applyPwaUpdate = () => {
                             :href="route('operacion.repartos.hojas.index')"
                             :active="route().current('operacion.repartos.*')"
                         >
-                            Repartos
+                            Hojas de Ruta
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="($page.props.tt?.roles || []).some((r) => ['operaciones', 'facturacion', 'admin'].includes(r))"

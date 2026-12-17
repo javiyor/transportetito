@@ -35,4 +35,10 @@ class ArcaReceptorDocumentResolverTest extends TestCase
 
         $this->resolver()->resolve('Responsable Inscripto', '12345678');
     }
+
+    public function test_it_resolves_the_recipient_vat_condition_for_wsfe(): void
+    {
+        $this->assertSame(5, $this->resolver()->condicionIvaReceptorId(5, 'Consumidor Final'));
+        $this->assertSame(1, $this->resolver()->condicionIvaReceptorId(11, 'IVA Responsable Inscripto (Agente de Percepción)'));
+    }
 }

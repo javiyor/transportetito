@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\TerceroCuenta;
 
 class Tercero extends Model
 {
@@ -67,6 +66,11 @@ class Tercero extends Model
     public function cuentas(): HasMany
     {
         return $this->hasMany(TerceroCuenta::class, 'tercero_id');
+    }
+
+    public function condicionIva(): BelongsTo
+    {
+        return $this->belongsTo(CondicionIva::class, 'condicion_iva_id');
     }
 
     public function syncAccountNamesWithLegalName(?string $previousLegalName = null): void

@@ -43,10 +43,14 @@ class ArcaQrService
 
         $empresa = $comprobante->empresa;
         $receptor = $comprobante->facturarCuenta?->tercero;
-        [$tipoDocumentoReceptor, $numeroDocumentoReceptor] = $this->receptorDocumentResolver->resolve(
-            $receptor?->condicion_iva,
-            $receptor?->cuit,
-        );
+        try {
+            [$tipoDocumentoReceptor, $numeroDocumentoReceptor] = $this->receptorDocumentResolver->resolve(
+                $receptor?->condicionIva?->nombre ?? $receptor?->condicion_iva,
+                $receptor?->cuit,
+            );
+        } catch (\RuntimeException) {
+            return null;
+        }
 
         $tipoCmp = (int) $comprobante->arca_tipo_cbte;
         $moneda = match ($comprobante->moneda) {

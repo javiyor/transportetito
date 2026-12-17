@@ -30,6 +30,11 @@ const remitos = (item) => (item.comprobante?.pedidos || [])
     .filter(Boolean)
     .join(', ') || '-';
 
+const remitentes = (item) => [...new Set((item.comprobante?.pedidos || [])
+    .map((pedido) => String(pedido.remitente?.razon_social || '').trim())
+    .filter(Boolean))]
+    .join(', ') || '-';
+
 const formaPago = (item) => {
     const value = String(item.forma_pago || item.cobro_medio || '').toLowerCase();
     const labels = {
@@ -70,16 +75,18 @@ const formaPago = (item) => {
             <table class="w-full table-fixed border-collapse text-[10px] leading-tight">
                 <colgroup>
                     <col class="w-[5%]">
-                    <col class="w-[43%]">
-                    <col class="w-[18%]">
-                    <col class="w-[16%]">
-                    <col class="w-[18%]">
+                    <col class="w-[34%]">
+                    <col class="w-[14%]">
+                    <col class="w-[20%]">
+                    <col class="w-[13%]">
+                    <col class="w-[14%]">
                 </colgroup>
                 <thead>
                     <tr class="border-b border-gray-500 text-left text-[9px] uppercase tracking-wide">
                         <th class="px-1.5 py-1.5">Ord.</th>
                         <th class="px-1.5 py-1.5">Entrega / dirección / teléfono</th>
                         <th class="px-1.5 py-1.5">Factura / guía</th>
+                        <th class="px-1.5 py-1.5">Remitente</th>
                         <th class="px-1.5 py-1.5">Remitos</th>
                         <th class="px-1.5 py-1.5">Forma de pago</th>
                     </tr>
@@ -97,6 +104,7 @@ const formaPago = (item) => {
                             <div v-if="item.telefono || item.entrega_cuenta?.telefono" class="text-gray-600">Tel. {{ item.telefono || item.entrega_cuenta?.telefono }}</div>
                         </td>
                         <td class="px-1.5 py-2 font-mono">{{ numeroComprobante(item.comprobante) }}</td>
+                        <td class="px-1.5 py-2 break-words">{{ remitentes(item) }}</td>
                         <td class="px-1.5 py-2">{{ remitos(item) }}</td>
                         <td class="px-1.5 py-2">
                             <template v-if="formaPago(item)">{{ formaPago(item) }}</template>

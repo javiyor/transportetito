@@ -19,7 +19,8 @@ class HojaRutaPrintController extends Controller
             'items' => function ($q) {
                 $q->with([
                     'comprobante:id,tipo,total,moneda,fecha_emision,arca_punto_venta,arca_numero,numero_interno',
-                    'comprobante.pedidos:id,remito_numero',
+                    'comprobante.pedidos:id,remito_numero,remitente_tercero_id',
+                    'comprobante.pedidos.remitente:id,razon_social',
                     'entregaCuenta:id,numero_cliente,nombre_cuenta,tercero_id,direccion,direccion_entrega,localidad,cp,telefono',
                     'entregaCuenta.tercero:id,cuit,razon_social',
                 ])->orderBy('orden');

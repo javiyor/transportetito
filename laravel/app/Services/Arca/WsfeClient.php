@@ -122,8 +122,15 @@ class WsfeClient
         $client = $this->soapClient($empresa);
 
         // Receptor: resolver segun condicion IVA / identificacion disponible
-        $cuenta = $comprobante->facturarCuenta()->with('tercero')->first();
-        [$docTipo, $docNro] = $this->receptorDocumentResolver->resolve($cuenta?->tercero?->condicion_iva, $cuenta?->tercero?->cuit);
+        $cuenta = $comprobante->facturarCuenta()->with('tercero.condicionIva')->first();
+        [$docTipo, $docNro] = $this->receptorDocumentResolver->resolve(
+            $cuenta?->tercero?->condicionIva?->nombre ?? $cuenta?->tercero?->condicion_iva,
+            $cuenta?->tercero?->cuit,
+        );
+        $condicionIvaReceptorId = $this->receptorDocumentResolver->condicionIvaReceptorId(
+            $cuenta?->tercero?->condicionIva?->codigo_afip,
+            $cuenta?->tercero?->condicionIva?->nombre ?? $cuenta?->tercero?->condicion_iva,
+        );
 
         $detalleFacturacion = (array) ($comprobante->detalle_facturacion ?? []);
         $calculo = (array) (($detalleFacturacion['calculo'] ?? []) ?: []);
@@ -202,6 +209,7 @@ class WsfeClient
             'Concepto' => 2, // Servicios
             'DocTipo' => $docTipo,
             'DocNro' => $docNro,
+            'CondicionIVAReceptorId' => $condicionIvaReceptorId,
             'CbteDesde' => $nro,
             'CbteHasta' => $nro,
             'CbteFch' => $fechaYmd,
