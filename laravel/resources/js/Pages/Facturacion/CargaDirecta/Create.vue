@@ -653,6 +653,13 @@ const verificarCuitYEnviar = async () => {
         return;
     }
 
+    if (esConsumidorFinal(cuentaObligatoria)) {
+        cuitCheckModal.value.show = false;
+        cuitCheckModal.value.loading = false;
+        submit();
+        return;
+    }
+
     const key = cuentas
         .map((cuenta) => `${cuenta.id}:${String(cuenta.tercero?.cuit || '').replace(/\D/g, '')}`)
         .sort()
