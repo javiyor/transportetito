@@ -29,6 +29,7 @@ const form = useForm({
     localidad: props.filters?.localidad || '',
     barrio: props.filters?.barrio || '',
     cobrador_user_id: props.filters?.cobrador_user_id || '',
+    search: props.filters?.search || '',
     ver_todas_empresas: !!props.filters?.ver_todas_empresas,
 });
 
@@ -42,6 +43,7 @@ const applyFilters = () => {
         localidad: form.localidad || null,
         barrio: form.barrio || null,
         cobrador_user_id: form.cobrador_user_id || null,
+        search: form.search.trim() || null,
         ver_todas_empresas: form.ver_todas_empresas ? 1 : null,
     }, { preserveState: true, preserveScroll: true, replace: true });
 };
@@ -122,8 +124,8 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
             <div class="flex items-center justify-between gap-4">
                 <h2 class="font-semibold text-xl text-gray-800 leading-tight">Cobranzas / Cuentas corrientes</h2>
                 <div class="flex items-center gap-3 flex-wrap">
-                    <a class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.export', { filtro: form.filtro || 'con_saldo', desde: form.desde || null, hasta: form.hasta || null, zona_id: form.zona_id || null, localidad: form.localidad || null, barrio: form.barrio || null, cobrador_user_id: form.cobrador_user_id || null, ver_todas_empresas: form.ver_todas_empresas ? 1 : null })">Exportar CSV</a>
-                    <a class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.listado-print', { zona_id: form.zona_id || null, localidad: form.localidad || null, barrio: form.barrio || null, cobrador_user_id: form.cobrador_user_id || null, ver_todas_empresas: form.ver_todas_empresas ? 1 : null })" target="_blank">Imprimir listado</a>
+                    <a class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.export', { filtro: form.filtro || 'con_saldo', desde: form.desde || null, hasta: form.hasta || null, zona_id: form.zona_id || null, localidad: form.localidad || null, barrio: form.barrio || null, cobrador_user_id: form.cobrador_user_id || null, search: form.search.trim() || null, ver_todas_empresas: form.ver_todas_empresas ? 1 : null })">Exportar CSV</a>
+                    <a class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.listado-print', { zona_id: form.zona_id || null, localidad: form.localidad || null, barrio: form.barrio || null, cobrador_user_id: form.cobrador_user_id || null, search: form.search.trim() || null, ver_todas_empresas: form.ver_todas_empresas ? 1 : null })" target="_blank">Imprimir listado</a>
                     <button type="button" class="text-sm text-indigo-600 hover:text-indigo-800" :disabled="!selectedIds.size" @click="printSelected">Imprimir seleccionados ({{ selectedIds.size }})</button>
                     <Link class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.index')">Pre-recibos</Link>
                     <Link class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.recibos.index')">Recibos</Link>
@@ -134,7 +136,11 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
         <div class="max-w-7xl mx-auto py-2 sm:px-6 lg:px-8 space-y-1">
             <div v-if="flashSuccess" class="rounded-md border border-green-200 bg-green-50 p-2 text-xs text-green-800">{{ flashSuccess }}</div>
             <div class="bg-white shadow sm:rounded-lg p-2">
-                <div class="grid grid-cols-2 sm:grid-cols-8 gap-1.5">
+                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-10 gap-1.5">
+                    <div class="sm:col-span-2">
+                        <div class="text-[11px] font-medium text-gray-700">Buscar cliente (nombre o CUIT)</div>
+                        <input v-model="form.search" type="search" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1" placeholder="Razón social, cuenta o CUIT" @keydown.enter.prevent="applyFilters" />
+                    </div>
                     <div>
                         <div class="text-[11px] font-medium text-gray-700">Filtro</div>
                         <select v-model="form.filtro" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-[11px] py-1">
@@ -183,7 +189,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                     <div class="flex items-end">
                         <button type="button" class="inline-flex items-center px-3 py-1 bg-gray-100 border border-gray-200 rounded-md text-xs text-gray-800 hover:bg-gray-200" @click="applyFilters">Aplicar</button>
                     </div>
-                    <div v-if="puede_ver_todas_empresas" class="sm:col-span-8">
+                    <div v-if="puede_ver_todas_empresas" class="sm:col-span-4 lg:col-span-10">
                         <label class="inline-flex items-center gap-2 text-xs text-gray-700">
                             <input v-model="form.ver_todas_empresas" type="checkbox" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" @change="applyFilters" />
                             Ver cuentas asignadas de todas las empresas

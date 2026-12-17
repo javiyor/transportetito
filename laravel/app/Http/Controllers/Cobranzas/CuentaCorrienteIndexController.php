@@ -33,6 +33,7 @@ class CuentaCorrienteIndexController extends Controller
         $localidad = (string) ($request->query('localidad') ?: '');
         $barrio = (string) ($request->query('barrio') ?: '');
         $cobradorUserId = (int) ($request->query('cobrador_user_id') ?: 0);
+        $search = trim((string) ($request->query('search') ?: ''));
 
         $cuentas = TerceroCuenta::query()
             ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre', 'cobradorUser:id,name'])
@@ -45,6 +46,19 @@ class CuentaCorrienteIndexController extends Controller
                     ->whereColumn('te.empresa_id', 'tercero_cuentas.empresa_id')
                     ->where('te.es_cliente', true);
             });
+
+        if ($search !== '') {
+            $soloDocumento = preg_match('/^[0-9.()\s-]+$/', $search) === 1;
+            $documento = preg_replace('/\D+/', '', $search) ?? '';
+            $cuentas->where(function ($q) use ($search, $soloDocumento, $documento) {
+                $q->where('nombre_cuenta', 'ilike', '%'.$search.'%')
+                    ->orWhereHas('tercero', fn ($tercero) => $tercero->where('razon_social', 'ilike', '%'.$search.'%'));
+
+                if ($soloDocumento && $documento !== '') {
+                    $q->orWhereHas('tercero', fn ($tercero) => $tercero->where('cuit', 'like', '%'.$documento.'%'));
+                }
+            });
+        }
 
         if ($zonaId > 0) {
             $cuentas->where('zona_id', $zonaId);
@@ -235,6 +249,7 @@ class CuentaCorrienteIndexController extends Controller
                 'localidad' => $localidad ?: null,
                 'barrio' => $barrio ?: null,
                 'cobrador_user_id' => $cobradorUserId ?: null,
+                'search' => $search,
                 'ver_todas_empresas' => $verTodasEmpresas,
             ],
             'reportMeta' => [
