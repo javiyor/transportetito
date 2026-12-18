@@ -81,7 +81,8 @@ class CuentaCorrienteIndexController extends Controller
         }
 
         $cuentas = $cuentas
-            ->orderBy('numero_cliente')
+            ->orderByNombreCliente()
+            ->orderBy('tercero_cuentas.numero_cliente')
             ->get();
 
         $cuentaIds = $cuentas->pluck('id');

@@ -65,7 +65,7 @@ class CuentaCorrienteExportController extends Controller
             $cuentas->where('cobrador_user_id', $user->id);
         }
 
-        $cuentas = $cuentas->orderBy('numero_cliente')->get();
+        $cuentas = $cuentas->orderByNombreCliente()->orderBy('tercero_cuentas.numero_cliente')->get();
 
         $movimientosQuery = CtaCteMovimiento::query()
             ->whereIn('empresa_id', $empresaIds)

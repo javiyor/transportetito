@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Mail\EmailAddressList;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -46,6 +47,11 @@ class TerceroCuenta extends Model
         'enviar_comprobantes_por_email' => 'bool',
         'activo' => 'bool',
     ];
+
+    public function scopeOrderByNombreCliente(Builder $query): Builder
+    {
+        return $query->orderByRaw("LOWER(COALESCE(NULLIF((SELECT razon_social FROM terceros WHERE terceros.id = tercero_cuentas.tercero_id), ''), NULLIF(tercero_cuentas.nombre_cuenta, ''), ''))");
+    }
 
     public function empresa(): BelongsTo
     {
