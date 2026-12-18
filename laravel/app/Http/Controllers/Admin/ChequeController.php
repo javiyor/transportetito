@@ -171,6 +171,80 @@ class ChequeController extends Controller
         $oldEstado = $cheque->estado;
         $newEstado = $data['estado'];
 
+        if ($cheque->origen === 'tercero' && $newEstado === 'cobrado' && $oldEstado !== 'cobrado') {
+            $fechaCobro = $data['fecha_cobro'] ?? null;
+            $bancoDepositoId = (int) ($data['banco_deposito_id'] ?: $cheque->banco_deposito_id ?: 0);
+            if (! $fechaCobro) {
+                return back()->withErrors(['fecha_cobro' => 'Ingresá la fecha de acreditación del cheque.'])->withInput();
+            }
+            if ($bancoDepositoId <= 0) {
+                return back()->withErrors(['banco_deposito_id' => 'Seleccioná el banco donde se acreditó el cheque.'])->withInput();
+            }
+
+            $bancoDeposito = Banco::query()
+                ->where('empresa_id', $cheque->empresa_id)
+                ->where('activo', true)
+                ->where('es_propio', true)
+                ->find($bancoDepositoId);
+            if (! $bancoDeposito) {
+                return back()->withErrors(['banco_deposito_id' => 'El banco debe ser una cuenta propia activa de la empresa.'])->withInput();
+            }
+
+            try {
+                DB::transaction(function () use ($cheque, $data, $fechaCobro, $bancoDeposito, $contabilizador, $request): void {
+                    $chequeBloqueado = Cheque::query()->whereKey($cheque->id)->lockForUpdate()->firstOrFail();
+                    $movimiento = $chequeBloqueado->movimiento_bancario_id
+                        ? MovimientoBancario::query()->whereKey($chequeBloqueado->movimiento_bancario_id)->lockForUpdate()->first()
+                        : null;
+
+                    if ($movimiento && ($movimiento->referencia_tipo !== 'cheque' || (int) $movimiento->referencia_id !== (int) $chequeBloqueado->id)) {
+                        throw new \RuntimeException('El movimiento bancario asociado no corresponde a este cheque.');
+                    }
+
+                    $concepto = 'Acreditación cheque '.($chequeBloqueado->numero ? '#'.$chequeBloqueado->numero : '#'.$chequeBloqueado->id).' - '.$bancoDeposito->nombre;
+                    if (! $movimiento) {
+                        $movimiento = MovimientoBancario::query()->create([
+                            'empresa_id' => $chequeBloqueado->empresa_id,
+                            'banco_id' => $bancoDeposito->id,
+                            'fecha' => $fechaCobro,
+                            'tipo' => 'ingreso',
+                            'concepto' => $concepto,
+                            'importe' => $chequeBloqueado->importe,
+                            'moneda' => $chequeBloqueado->moneda,
+                            'referencia_tipo' => 'cheque',
+                            'referencia_id' => $chequeBloqueado->id,
+                            'contabilizado' => true,
+                            'creado_por_user_id' => $request->user()->id,
+                        ]);
+                    } else {
+                        $movimiento->update([
+                            'banco_id' => $bancoDeposito->id,
+                            'fecha' => $fechaCobro,
+                            'tipo' => 'ingreso',
+                            'concepto' => $concepto,
+                            'contabilizado' => true,
+                        ]);
+                    }
+
+                    $chequeBloqueado->update(array_merge($data, [
+                        'estado' => 'cobrado',
+                        'fecha_cobro' => $fechaCobro,
+                        'banco_deposito_id' => $bancoDeposito->id,
+                        'movimiento_bancario_id' => $movimiento->id,
+                        'estado_deposito' => 'acreditado',
+                    ]));
+
+                    $contabilizador->contabilizarAcreditacionChequeTercero(
+                        $chequeBloqueado->fresh(['empresa']),
+                    );
+                });
+            } catch (\Throwable $exception) {
+                return back()->with('flash.error', 'No se pudo contabilizar la acreditación del cheque: '.$exception->getMessage())->withInput();
+            }
+
+            return back()->with('flash.success', 'Cheque acreditado. Se registró el asiento: Banco al debe contra Valores a depositar al haber.');
+        }
+
         if ($cheque->origen === 'propio' && $newEstado === 'pagado' && $oldEstado !== 'pagado') {
             $request->validate(['fecha_cobro' => ['required', 'date']]);
             $bancoId = (int) ($data['banco_id'] ?? $cheque->banco_id ?? 0);

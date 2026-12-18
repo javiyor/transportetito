@@ -355,6 +355,25 @@
             min-height: 16pt;
             padding-bottom: 2pt;
         }
+        .footer-right .signature-block .signature-line {
+            border-top: 1px dotted #000;
+            margin: 36pt auto 12pt;
+            min-height: 22pt;
+        }
+        .footer-right .signature-fields > div {
+            position: relative;
+            border: 0;
+            min-height: 34pt;
+            padding: 18pt 0 0;
+        }
+        .footer-right .signature-fields > div::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            border-top: 1px dotted #000;
+        }
 
         /* ===== NO-PRINT BUTTON ===== */
         .no-print { margin-bottom: 12pt; }
@@ -490,6 +509,8 @@
             .footer-row { padding-top: 3pt; gap: 6pt; }
             .signature-block { margin-top: 5pt; }
             .signature-block .signature-line { margin-top: 8pt; }
+            .footer-right .signature-block .signature-line { margin: 30pt auto 10pt; min-height: 22pt; }
+            .footer-right .signature-fields > div { min-height: 32pt; padding-top: 17pt; }
             .header-row, .bottom-row, .footer-row { display: block; width: 100%; font-size: 0; }
             .header-left, .header-center, .header-right,
             .bottom-col, .footer-left, .footer-right { display: inline-block; vertical-align: top; font-size: 7.5pt; }

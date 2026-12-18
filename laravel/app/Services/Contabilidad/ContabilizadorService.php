@@ -758,6 +758,103 @@ class ContabilizadorService
         });
     }
 
+    /** Registra el cobro bancario de un cheque de terceros depositado. */
+    public function contabilizarAcreditacionChequeTercero(Cheque $cheque): AsientoContable
+    {
+        if ($cheque->origen !== 'tercero' || $cheque->estado !== 'cobrado') {
+            throw new \RuntimeException("Cheque #{$cheque->id}: solo se puede contabilizar la acreditación de un cheque de tercero cobrado.");
+        }
+
+        $empresa = $cheque->empresa;
+        if (! $empresa) {
+            throw new \RuntimeException("Cheque #{$cheque->id}: no tiene empresa para contabilizar la acreditación.");
+        }
+
+        $banco = $cheque->banco_deposito_id
+            ? Banco::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('activo', true)
+                ->where('es_propio', true)
+                ->find($cheque->banco_deposito_id)
+            : null;
+        if (! $banco) {
+            throw new \RuntimeException("Cheque #{$cheque->id}: falta una cuenta bancaria propia activa para registrar la acreditación.");
+        }
+
+        $cuentaBanco = $this->cuentaBancoPorNombre($empresa, $banco->nombre);
+        $cuentaValores = $this->cuentaValoresCheque($cheque, $empresa);
+        if (! $cuentaValores) {
+            throw new \RuntimeException("No está configurada la cuenta de valores a depositar para la empresa {$empresa->id}.");
+        }
+
+        return DB::transaction(function () use ($cheque, $empresa, $banco, $cuentaBanco, $cuentaValores): AsientoContable {
+            $asientoExistente = AsientoContable::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('referencia_tipo', 'cheque_acreditacion')
+                ->where('referencia_id', $cheque->id)
+                ->first();
+            if ($asientoExistente) {
+                return $asientoExistente;
+            }
+
+            $importe = round((float) $cheque->importe, 2);
+            if ($importe <= 0) {
+                throw new \RuntimeException("Cheque #{$cheque->id}: el importe debe ser mayor que cero para contabilizar la acreditación.");
+            }
+
+            $asiento = AsientoContable::query()->create([
+                'empresa_id' => $empresa->id,
+                'fecha' => $cheque->fecha_cobro ?: now()->toDateString(),
+                'moneda' => $cheque->moneda ?: 'ARS',
+                'estado' => 'confirmado',
+                'referencia_tipo' => 'cheque_acreditacion',
+                'referencia_id' => $cheque->id,
+                'descripcion' => 'Acreditación cheque '.($cheque->tipo === 'echeq' ? 'e-cheq ' : '').'#'.($cheque->numero ?: $cheque->id),
+            ]);
+
+            $this->addLinea($asiento, $cuentaBanco, null, $importe, 0, 'Acreditación de cheque en '.$banco->nombre, $banco->id);
+            $this->addLinea($asiento, $cuentaValores, null, 0, $importe, 'Baja de valores a depositar por cheque acreditado');
+
+            $debe = (float) AsientoLinea::query()->where('asiento_id', $asiento->id)->sum('debe');
+            $haber = (float) AsientoLinea::query()->where('asiento_id', $asiento->id)->sum('haber');
+            if (round($debe - $haber, 2) !== 0.0) {
+                throw new \RuntimeException("El asiento de acreditación del cheque #{$cheque->id} queda desbalanceado: debe {$debe}, haber {$haber}.");
+            }
+
+            return $asiento;
+        });
+    }
+
+    private function cuentaValoresCheque(Cheque $cheque, Empresa $empresa): ?CuentaContable
+    {
+        if ($cheque->recibo_id) {
+            $asientoRecibo = AsientoContable::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('referencia_tipo', 'recibo')
+                ->where('referencia_id', $cheque->recibo_id)
+                ->orderByDesc('id')
+                ->first();
+
+            if ($asientoRecibo) {
+                $lineaValores = AsientoLinea::query()
+                    ->where('asiento_id', $asientoRecibo->id)
+                    ->where('debe', '>', 0)
+                    ->where(function ($query) {
+                        $query->where('descripcion', 'Cobro cheques')
+                            ->orWhere('descripcion', 'ilike', 'Cobro via cheque%');
+                    })
+                    ->orderBy('id')
+                    ->first();
+
+                if ($lineaValores) {
+                    return CuentaContable::query()->find($lineaValores->cuenta_contable_id);
+                }
+            }
+        }
+
+        return $empresa->getCuentaContable('medio_pago.cheque_tercero');
+    }
+
     /** Registra el débito efectivo del banco cuando un cheque propio se liquida. */
     public function contabilizarLiquidacionChequePropio(Cheque $cheque, ?int $userId = null): AsientoContable
     {
@@ -998,7 +1095,7 @@ class ContabilizadorService
         });
     }
 
-    private function addLinea(AsientoContable $asiento, $cuentaContable, $terceroCuenta = null, float $debe = 0, float $haber = 0, string $descripcion = ''): void
+    private function addLinea(AsientoContable $asiento, $cuentaContable, $terceroCuenta = null, float $debe = 0, float $haber = 0, string $descripcion = '', ?int $bancoId = null): void
     {
         if (! $cuentaContable) {
             throw new \RuntimeException('Cuenta contable no configurada para contabilizar (asiento #'.$asiento->id.')');
@@ -1008,6 +1105,7 @@ class ContabilizadorService
             'asiento_id' => $asiento->id,
             'cuenta_contable_id' => $cuentaContable->id,
             'tercero_cuenta_id' => $terceroCuenta?->id,
+            'banco_id' => $bancoId,
             'debe' => $debe,
             'haber' => $haber,
             'descripcion' => $descripcion,
