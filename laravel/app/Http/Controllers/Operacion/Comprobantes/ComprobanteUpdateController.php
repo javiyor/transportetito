@@ -320,7 +320,9 @@ class ComprobanteUpdateController extends Controller
 
     private function esFacturaManual(Comprobante $comprobante): bool
     {
-        return (bool) data_get($comprobante->detalle_facturacion, 'manual')
+        return ! $comprobante->arca_cae
+            && strtoupper((string) $comprobante->arca_resultado) !== 'A'
+            && (bool) data_get($comprobante->detalle_facturacion, 'manual')
             && (str_starts_with((string) $comprobante->tipo, 'factura')
                 || in_array((string) $comprobante->tipo, [
                     'nota_credito_manual', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c', 'nota_credito_e', 'nota_credito_m',

@@ -20,7 +20,7 @@ const props = defineProps({
 });
 const page = usePage();
 const emailEnviandoId = ref(null);
-const eliminandoManualId = ref(null);
+const eliminandoPendienteFacturaId = ref(null);
 const editandoManual = ref(false);
 const facturaManualForm = useForm({
     facturar_cuenta_id: '',
@@ -154,11 +154,6 @@ const esNotaPendienteArca = (comprobante) => (String(comprobante.tipo || '').sta
     && comprobante.estado !== 'anulada'
     && !comprobante.arca_cae;
 const mensajeNotaPendienteArca = (comprobante) => `${String(comprobante.tipo).startsWith('nota_debito') ? 'Nota de débito' : 'Nota de crédito'} pendiente de ARCA; todavía no hay una respuesta de rechazo registrada.`;
-const esCargaManual = (comprobante) => !!comprobante.detalle_facturacion?.manual
-    && !comprobante.arca_cae
-    && !String(comprobante.tipo || '').startsWith('nota_credito')
-    && !String(comprobante.tipo || '').startsWith('nota_debito')
-    && !['nota_credito_interna', 'nota_debito_interna'].includes(comprobante.tipo);
 const eliminarNotaPendienteArca = (comprobante) => {
     if (!esNotaPendienteArca(comprobante) || !comprobante.arca_reintento_permitido || eliminandoPendienteId.value) return;
     if (!window.confirm(`¿Eliminar la ${tipoLabel(comprobante)} ${comprobante.arca_numero ? `${comprobante.arca_punto_venta}-${String(comprobante.arca_numero).padStart(8, '0')}` : `#${comprobante.numero_interno || comprobante.id}`} que todavía no fue autorizada por ARCA?`)) return;
@@ -169,17 +164,17 @@ const eliminarNotaPendienteArca = (comprobante) => {
         onFinish: () => { eliminandoPendienteId.value = null; },
     });
 };
-const eliminarComprobanteManual = (comprobante) => {
-    if (!esCargaManual(comprobante) || !comprobante.arca_reintento_permitido || eliminandoManualId.value) return;
+const eliminarComprobantePendiente = (comprobante) => {
+    if (!comprobante.puede_eliminar_sin_cae || !comprobante.arca_reintento_permitido || eliminandoPendienteFacturaId.value) return;
     const numero = comprobante.arca_punto_venta && comprobante.arca_numero
         ? `${comprobante.arca_punto_venta}-${String(comprobante.arca_numero).padStart(8, '0')}`
         : `#${comprobante.numero_interno || comprobante.id}`;
-    if (!window.confirm(`¿Eliminar el comprobante manual ${numero} del sistema y quitar sus referencias asociadas?`)) return;
+    if (!window.confirm(`¿Eliminar el comprobante ${numero}, que todavía no tiene autorización de ARCA, para poder generarlo nuevamente?`)) return;
 
-    eliminandoManualId.value = comprobante.id;
+    eliminandoPendienteFacturaId.value = comprobante.id;
     router.delete(route('operacion.comprobantes.manual.destroy', comprobante.id), {
         preserveScroll: true,
-        onFinish: () => { eliminandoManualId.value = null; },
+        onFinish: () => { eliminandoPendienteFacturaId.value = null; },
     });
 };
 
@@ -430,12 +425,12 @@ const translateLabel = (label) => {
                                     @click="eliminarNotaPendienteArca(c)"
                                 >{{ eliminandoPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                                 <button
-                                    v-if="esCargaManual(c) && c.arca_reintento_permitido"
+                                    v-if="c.puede_eliminar_sin_cae && c.arca_reintento_permitido"
                                     type="button"
                                     class="text-xs text-red-700 hover:text-red-900 disabled:opacity-50"
-                                    :disabled="eliminandoManualId === c.id"
-                                    @click="eliminarComprobanteManual(c)"
-                                >{{ eliminandoManualId === c.id ? 'Eliminando...' : 'Eliminar manual' }}</button>
+                                    :disabled="eliminandoPendienteFacturaId === c.id"
+                                    @click="eliminarComprobantePendiente(c)"
+                                >{{ eliminandoPendienteFacturaId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                                 <Link
                                     v-if="c.tipo === 'factura_interna' && c.arca_cae && c.arca_reintento_permitido"
                                     :href="route('operacion.comprobantes.show', c.id) + '#nota-credito'"
@@ -561,7 +556,7 @@ const translateLabel = (label) => {
                                             @click.stop="enviarEmail(c)"
                                         >{{ emailEnviandoId === c.id ? 'Enviando...' : 'Email' }}</button>
                                         <button v-if="esNotaPendienteArca(c) && c.arca_reintento_permitido" type="button" class="text-red-700 hover:text-red-900 disabled:opacity-50" :disabled="eliminandoPendienteId === c.id" @click.stop="eliminarNotaPendienteArca(c)">{{ eliminandoPendienteId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
-                                        <button v-if="esCargaManual(c) && c.arca_reintento_permitido" type="button" class="text-red-700 hover:text-red-900 disabled:opacity-50" :disabled="eliminandoManualId === c.id" @click.stop="eliminarComprobanteManual(c)">{{ eliminandoManualId === c.id ? 'Eliminando...' : 'Eliminar manual' }}</button>
+                                        <button v-if="c.puede_eliminar_sin_cae && c.arca_reintento_permitido" type="button" class="text-red-700 hover:text-red-900 disabled:opacity-50" :disabled="eliminandoPendienteFacturaId === c.id" @click.stop="eliminarComprobantePendiente(c)">{{ eliminandoPendienteFacturaId === c.id ? 'Eliminando...' : 'Eliminar' }}</button>
                                         <Link
                                             v-if="c.tipo === 'factura_interna' && c.arca_cae && c.arca_reintento_permitido"
                                             :href="route('operacion.comprobantes.show', c.id) + '#nota-credito'"

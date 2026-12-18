@@ -228,6 +228,11 @@ class ComprobanteIndexController extends Controller
                 && (bool) data_get($comprobante->detalle_facturacion, 'manual')
                 && ! $comprobante->arca_cae
                 && in_array($tipoArcaManual, ['1', '6', '11', '201', '206', '211', 'FA', 'FB', 'FC', 'FCA', 'FCB', 'FCC'], true);
+            $sinAutorizacionArca = ! $comprobante->arca_cae && strtoupper((string) $comprobante->arca_resultado) !== 'A';
+            $cargaDirectaPendienteArca = (string) $comprobante->tipo === 'factura_interna'
+                && (bool) data_get($comprobante->detalle_facturacion, 'carga_directa')
+                && (bool) $comprobante->requiere_autorizacion_arca
+                && $sinAutorizacionArca;
             $arcaTipoOpciones = in_array((string) $comprobante->tipo, ['factura_interna', 'factura_manual'], true)
                 && ! $comprobante->arca_cae
                 && ($comprobante->requiere_autorizacion_arca || $esFacturaManualPendienteArca)
@@ -261,12 +266,18 @@ class ComprobanteIndexController extends Controller
                 'arca_motivo' => $comprobante->arca_error ?: ($motivosAutorizacion[$comprobante->id] ?? null),
                 'arca_reintento_permitido' => (int) $comprobante->empresa_id === $empresaId,
                 'manual_editable' => (int) $comprobante->empresa_id === $empresaId
+                    && $sinAutorizacionArca
                     && (bool) data_get($comprobante->detalle_facturacion, 'manual')
                     && (str_starts_with((string) $comprobante->tipo, 'factura')
                         || in_array((string) $comprobante->tipo, [
                             'nota_credito_manual', 'nota_credito_a', 'nota_credito_b', 'nota_credito_c', 'nota_credito_e', 'nota_credito_m',
                             'nota_debito_manual', 'nota_debito_a', 'nota_debito_b', 'nota_debito_c', 'nota_debito_e', 'nota_debito_m',
                         ], true)),
+                'puede_eliminar_sin_cae' => (int) $comprobante->empresa_id === $empresaId
+                    && $sinAutorizacionArca
+                    && ! str_starts_with((string) $comprobante->tipo, 'nota_credito')
+                    && ! str_starts_with((string) $comprobante->tipo, 'nota_debito')
+                    && ((bool) data_get($comprobante->detalle_facturacion, 'manual') || $cargaDirectaPendienteArca),
                 'asiento_contable_id' => $asientosPorComprobante[$comprobante->id] ?? null,
                 'credit_summary' => [
                     'credito_emitido' => $creditoEmitido,
