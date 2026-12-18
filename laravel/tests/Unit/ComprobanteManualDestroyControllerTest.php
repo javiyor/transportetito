@@ -13,6 +13,7 @@ class ComprobanteManualDestroyControllerTest extends TestCase
     {
         $comprobante = new Comprobante([
             'tipo' => 'factura_interna',
+            'estado' => 'emitida',
             'requiere_autorizacion_arca' => true,
             'detalle_facturacion' => ['carga_directa' => true],
         ]);
@@ -24,12 +25,14 @@ class ComprobanteManualDestroyControllerTest extends TestCase
     {
         $authorized = new Comprobante([
             'tipo' => 'factura_interna',
+            'estado' => 'emitida',
             'requiere_autorizacion_arca' => true,
             'arca_cae' => '123456789',
             'detalle_facturacion' => ['carga_directa' => true],
         ]);
         $notPendingArca = new Comprobante([
             'tipo' => 'factura_interna',
+            'estado' => 'emitida',
             'requiere_autorizacion_arca' => false,
             'detalle_facturacion' => ['carga_directa' => true],
         ]);

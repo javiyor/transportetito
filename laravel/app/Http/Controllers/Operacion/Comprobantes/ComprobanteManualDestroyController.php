@@ -116,6 +116,7 @@ class ComprobanteManualDestroyController extends Controller
         $sinAutorizacion = ! $comprobante->arca_cae && strtoupper((string) $comprobante->arca_resultado) !== 'A';
         $esCargaManual = (bool) data_get($comprobante->detalle_facturacion, 'manual');
         $esCargaDirecta = (string) $comprobante->tipo === 'factura_interna'
+            && $comprobante->estado === 'emitida'
             && (bool) data_get($comprobante->detalle_facturacion, 'carga_directa')
             && (bool) $comprobante->requiere_autorizacion_arca;
 
