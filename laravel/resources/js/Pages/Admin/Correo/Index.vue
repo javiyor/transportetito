@@ -126,7 +126,7 @@ const enviarPrueba = () => {
 
                     <label class="sm:col-span-2 flex items-start gap-3 rounded-md border border-gray-200 p-3">
                         <input v-model="form.auto_send_delivery_sheets" type="checkbox" class="mt-0.5 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
-                        <span><span class="block text-sm font-medium text-gray-800">Hoja de ruta — notificaciones automáticas por email</span><span class="block text-xs text-gray-500">Al cerrar la hoja, envía el aviso a la empresa y la notificación de entrega a los destinatarios. No afecta los avisos por WhatsApp.</span><InputError :message="form.errors.auto_send_delivery_sheets" class="mt-1" /></span>
+                        <span><span class="block text-sm font-medium text-gray-800">Avisos de envío y hoja de ruta</span><span class="block text-xs text-gray-500">Al crear la hoja, avisa al remitente que el pedido va en camino; al cerrarla, envía el aviso de entrega. No afecta los avisos por WhatsApp.</span><InputError :message="form.errors.auto_send_delivery_sheets" class="mt-1" /></span>
                     </label>
 
                     <label class="sm:col-span-2 flex items-start gap-3 rounded-md border border-gray-200 p-3">

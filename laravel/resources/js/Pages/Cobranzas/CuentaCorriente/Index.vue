@@ -236,6 +236,13 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                 <div class="font-mono font-medium" :class="c.vencido_30 > 0 ? 'text-red-700' : 'text-gray-900'">${{ formatNum(c.vencido_30) }}</div>
                             </div>
                         </div>
+                        <div v-if="c.pre_recibos_count" class="mt-1 border-t border-gray-100 pt-1">
+                            <div class="text-[9px] uppercase tracking-wider text-gray-500">Pre-recibos</div>
+                            <div class="flex flex-wrap gap-x-2 gap-y-1">
+                                <Link v-for="preRecibo in c.pre_recibos" :key="preRecibo.id" class="text-[10px] text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', preRecibo.id)" :title="`${preRecibo.estado} · ${preRecibo.fecha || ''}`">#{{ preRecibo.id }} · {{ preRecibo.estado }}</Link>
+                                <span v-if="c.pre_recibos_count > c.pre_recibos.length" class="text-[10px] text-gray-500">+{{ c.pre_recibos_count - c.pre_recibos.length }}</span>
+                            </div>
+                        </div>
                         <div v-if="expandedRows[c.id] && c.docs_pendientes?.length" class="border-t border-gray-100 pt-1 mt-1">
                             <div class="text-[10px] uppercase tracking-wider text-gray-500 mb-0.5">Pendientes</div>
                             <div v-for="d in c.docs_pendientes" :key="d.id" class="flex items-center justify-between text-[11px] py-0.5 leading-none">
@@ -271,6 +278,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                 <th class="px-1 py-1 text-right text-[10px] font-medium text-gray-500 uppercase tracking-wider">Saldo</th>
                                 <th class="px-1 py-1 text-right text-[10px] font-medium text-gray-500 uppercase tracking-wider">Vencido +30</th>
                                 <th class="px-1 py-1 text-center text-[10px] font-medium text-gray-500 uppercase tracking-wider">Docs</th>
+                                <th class="px-1 py-1 text-left text-[10px] font-medium text-gray-500 uppercase tracking-wider">Pre-recibos</th>
                                 <th class="sticky right-0 bg-gray-50 px-1 py-1 text-right text-[10px] font-medium text-gray-500 uppercase tracking-wider">Acc</th>
                             </tr>
                         </thead>
@@ -296,12 +304,19 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                         <button v-if="c.docs_count" class="text-indigo-600 hover:text-indigo-800 text-[11px] font-medium" @click="toggleExpand(c.id)">{{ expandedRows[c.id] ? '−' : '+' + c.docs_count }}</button>
                                         <span v-else class="text-[10px] text-gray-400">0</span>
                                     </td>
+                                    <td class="px-1 py-1 text-[10px] text-gray-700">
+                                        <div v-if="c.pre_recibos_count" class="flex max-w-[170px] flex-wrap gap-x-1 gap-y-0.5">
+                                            <Link v-for="preRecibo in c.pre_recibos" :key="preRecibo.id" class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', preRecibo.id)" :title="`${preRecibo.estado} · ${preRecibo.fecha || ''} · ${preRecibo.moneda} ${formatNum(preRecibo.total)}`">#{{ preRecibo.id }} ({{ preRecibo.estado }})</Link>
+                                            <span v-if="c.pre_recibos_count > c.pre_recibos.length" class="text-gray-500">+{{ c.pre_recibos_count - c.pre_recibos.length }}</span>
+                                        </div>
+                                        <span v-else class="text-gray-400">—</span>
+                                    </td>
                                     <td class="sticky right-0 bg-white px-1 py-1 text-right text-[10px]">
                                         <Link class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.ctacte.show', { cuenta: c.id, return_to: returnToIndex })">Ver</Link>
                                     </td>
                                 </tr>
                                 <tr v-if="expandedRows[c.id] && (c.docs_pendientes?.length || c.notas_credito?.length)" :class="c.resaltar ? 'bg-red-50/50' : 'bg-gray-50'">
-                                    <td :colspan="form.ver_todas_empresas ? 9 : 8" class="px-6 py-3">
+                                    <td :colspan="form.ver_todas_empresas ? 10 : 9" class="px-6 py-3">
                                         <div v-if="c.docs_pendientes?.length">
                                             <div class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Documentos pendientes</div>
                                             <table class="w-full text-xs">
@@ -354,7 +369,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                 </tr>
                             </template>
                             <tr v-if="!cuentas.length">
-                                <td :colspan="form.ver_todas_empresas ? 9 : 8" class="px-6 py-4 text-center text-sm text-gray-500">Sin cuentas.</td>
+                                <td :colspan="form.ver_todas_empresas ? 10 : 9" class="px-6 py-4 text-center text-sm text-gray-500">Sin cuentas.</td>
                             </tr>
                         </tbody>
                     </table>

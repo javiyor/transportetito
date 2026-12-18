@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operacion\Repartos;
 
 use App\Http\Controllers\Controller;
+use App\Mail\AvisoEnvioRepartoMail;
 use App\Models\Comprobante;
 use App\Models\Deposito;
 use App\Models\HojaRuta;
@@ -10,13 +11,17 @@ use App\Models\HojaRutaItem;
 use App\Models\TerceroCuenta;
 use App\Models\Zona;
 use App\Services\Cobranzas\ContrarreembolsoService;
+use App\Services\Mail\EmailAddressList;
+use App\Services\Mail\MailDeliveryPreferences;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class HojaRutaStoreController extends Controller
 {
-    public function __invoke(Request $request, ContrarreembolsoService $contrarreembolso): RedirectResponse
+    public function __invoke(Request $request, ContrarreembolsoService $contrarreembolso, MailDeliveryPreferences $mailPreferences): RedirectResponse
     {
         $empresaId = (int) ($request->user()->current_empresa_id ?: 0);
         abort_unless($empresaId > 0, 403);
@@ -31,7 +36,13 @@ class HojaRutaStoreController extends Controller
 
         $orderedIds = array_values($data['comprobante_ids']);
         $comprobantesById = Comprobante::query()
-            ->with(['pedidos.manifiestoIngreso', 'entregaCuenta.localidadRel.provincia'])
+            ->with([
+                'pedidos.manifiestoIngreso',
+                'pedidos.remitente:id,razon_social',
+                'pedidos.remitenteCuenta:id,empresa_id,tercero_id,email,emails_hojas_ruta',
+                'pedidos.remitenteCuenta.tercero:id,razon_social',
+                'entregaCuenta.localidadRel.provincia',
+            ])
             ->whereIn('id', $orderedIds)
             ->get()
             ->keyBy('id');
@@ -165,6 +176,10 @@ class HojaRutaStoreController extends Controller
             return $hoja;
         });
 
+        if ($mailPreferences->enabled('auto_send_delivery_sheets')) {
+            $this->enviarAvisosSalida($hoja, $comprobantes, $empresaId);
+        }
+
         $cantidad = $comprobantes->count();
         $fechaCreacion = $hoja->created_at?->format('Y-m-d H:i') ?? now()->format('Y-m-d H:i');
         $resumen = "Hoja #{$hoja->id} creada: {$cantidad} comprobante".($cantidad !== 1 ? 's' : '').' — total ARS '.number_format($total, 2, ',', '.')." — depósito #{$hoja->deposito_id} · {$fechaCreacion}.";
@@ -177,5 +192,59 @@ class HojaRutaStoreController extends Controller
             'deposito_id' => $hoja->deposito_id,
             'ids' => $comprobantes->pluck('id')->all(),
         ]);
+    }
+
+    private function enviarAvisosSalida(HojaRuta $hoja, $comprobantes, int $empresaId): void
+    {
+        $porRemitente = [];
+
+        foreach ($comprobantes as $comprobante) {
+            foreach ($comprobante->pedidos as $pedido) {
+                $cuenta = $pedido->remitenteCuenta;
+                if (! $cuenta && $pedido->remitente_tercero_id) {
+                    $cuenta = TerceroCuenta::query()
+                        ->where('empresa_id', $empresaId)
+                        ->where('tercero_id', $pedido->remitente_tercero_id)
+                        ->first();
+                }
+                if (! $cuenta) {
+                    continue;
+                }
+
+                $emails = $cuenta->emailAddressesFor('hojas_ruta');
+                if ($emails === []) {
+                    continue;
+                }
+
+                $key = (string) $cuenta->id;
+                $porRemitente[$key] ??= [
+                    'nombre' => $pedido->remitente?->razon_social ?: $cuenta->tercero?->razon_social ?: $cuenta->nombre_cuenta ?: 'Cliente',
+                    'emails' => [],
+                ];
+                $porRemitente[$key]['emails'] = EmailAddressList::parse(implode(',', [
+                    ...$porRemitente[$key]['emails'],
+                    ...$emails,
+                ]));
+            }
+        }
+
+        $horaGeneracion = $hoja->created_at?->hour ?? now()->hour;
+        $franjaEntrega = $horaGeneracion < 14 ? 'la mañana' : 'la tarde';
+
+        foreach ($porRemitente as $destinatario) {
+            try {
+                Mail::to($destinatario['emails'])->send(new AvisoEnvioRepartoMail(
+                    remitenteNombre: $destinatario['nombre'],
+                    franjaEntrega: $franjaEntrega,
+                ));
+            } catch (\Throwable $exception) {
+                Log::warning('No se pudo enviar el aviso de salida de reparto', [
+                    'hoja_ruta_id' => $hoja->id,
+                    'empresa_id' => $empresaId,
+                    'remitente' => $destinatario['nombre'],
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
     }
 }

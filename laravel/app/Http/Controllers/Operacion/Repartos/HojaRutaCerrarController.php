@@ -187,7 +187,7 @@ class HojaRutaCerrarController extends Controller
         }
 
         $hoja->load(['items' => function ($q) {
-            $q->with('entregaCuenta:id,email,emails_hojas_ruta,whatsapp_numero,tercero_id');
+            $q->with('entregaCuenta:id,email,whatsapp_numero,tercero_id');
             $q->with('entregaCuenta.tercero:id,razon_social');
         }]);
 
@@ -200,7 +200,7 @@ class HojaRutaCerrarController extends Controller
 
             $emailsCuenta = $item->email_contacto
                 ? EmailAddressList::parse($item->email_contacto)
-                : ($item->entregaCuenta?->emailAddressesFor('hojas_ruta') ?? []);
+                : EmailAddressList::parse($item->entregaCuenta?->email);
             $emailsEntrega = $emailsCuenta !== [] ? $emailsCuenta : $emailsHojaRuta;
             $toWhatsapp = $item->entregaCuenta?->whatsapp_numero;
 

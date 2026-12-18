@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Cobranzas;
 use App\Http\Controllers\Controller;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
+use App\Models\PreRecibo;
 use App\Models\ReciboAplicacion;
 use App\Models\TerceroCuenta;
 use App\Models\User;
@@ -86,6 +87,13 @@ class CuentaCorrienteIndexController extends Controller
             ->get();
 
         $cuentaIds = $cuentas->pluck('id');
+        $preRecibosPorCuenta = PreRecibo::query()
+            ->whereIn('empresa_id', $empresaIds)
+            ->whereIn('tercero_cuenta_id', $cuentaIds)
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->get(['id', 'empresa_id', 'tercero_cuenta_id', 'estado', 'moneda', 'total', 'fecha'])
+            ->groupBy('tercero_cuenta_id');
 
         $movimientosQuery = CtaCteMovimiento::query()
             ->whereIn('empresa_id', $empresaIds)
@@ -159,7 +167,7 @@ class CuentaCorrienteIndexController extends Controller
             ->get()
             ->groupBy(fn ($a) => $a->recibo->tercero_cuenta_id);
 
-        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $comprobantesPorCuenta, $notasCreditoPorCuenta, $saldosComprobantes, $reciboAcuentaPorCuenta) {
+        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $comprobantesPorCuenta, $notasCreditoPorCuenta, $saldosComprobantes, $reciboAcuentaPorCuenta, $preRecibosPorCuenta) {
             $items = $movimientos->get($cuenta->id, collect());
             $saldo = round((float) $items->sum('importe_signed'), 2);
             // vencido = suma de pendientes vencidos (factura/ND positivo, NC/pago_a_cuenta negativo)
@@ -197,6 +205,15 @@ class CuentaCorrienteIndexController extends Controller
                     'arca_cae' => $nota->arca_cae,
                 ])
                 ->values();
+            $preRecibos = collect($preRecibosPorCuenta->get($cuenta->id, collect()))
+                ->map(fn (PreRecibo $preRecibo) => [
+                    'id' => $preRecibo->id,
+                    'estado' => $preRecibo->estado,
+                    'moneda' => $preRecibo->moneda,
+                    'total' => (float) $preRecibo->total,
+                    'fecha' => $preRecibo->fecha?->format('Y-m-d'),
+                ])
+                ->values();
 
             return [
                 'id' => $cuenta->id,
@@ -215,6 +232,8 @@ class CuentaCorrienteIndexController extends Controller
                 'notas_credito' => $notasCredito,
                 'docs_count' => $docsPendientes->count() + $notasCredito->count(),
                 'docs_total' => round($docsPendientes->sum('total'), 2),
+                'pre_recibos' => $preRecibos->take(3)->all(),
+                'pre_recibos_count' => $preRecibos->count(),
             ];
         })->filter(function (array $row) use ($filtro) {
             return match ($filtro) {

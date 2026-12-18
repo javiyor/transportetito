@@ -155,7 +155,10 @@ watch(() => editForm.es_proveedor, (val) => {
 const submit = () => {
     form.post(route('admin.terceros.store'), {
         preserveScroll: true,
-        onSuccess: () => form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id'),
+        onSuccess: (responsePage) => {
+            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id');
+            form.numero_cliente = responsePage.props.proximoNumeroCliente || props.proximoNumeroCliente || 1;
+        },
     });
 };
 
@@ -402,8 +405,8 @@ const localidadNombre = (c) => {
                             <InputError class="mt-1" :message="form.errors.emails_recibos" />
                         </div>
                         <div>
-                            <InputLabel value="Hojas de ruta" />
-                            <TextInput v-model="form.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="logistica@cliente.com" />
+                            <InputLabel value="Aviso de envío" />
+                            <TextInput v-model="form.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="envios@cliente.com" />
                             <InputError class="mt-1" :message="form.errors.emails_hojas_ruta" />
                         </div>
                         <div>
@@ -582,7 +585,7 @@ const localidadNombre = (c) => {
                                 <td class="px-3 py-2 text-xs text-gray-700">
                                     <div v-if="c.emails_facturas"><strong>Facturas:</strong> {{ c.emails_facturas }}</div>
                                     <div v-if="c.emails_recibos"><strong>Recibos:</strong> {{ c.emails_recibos }}</div>
-                                    <div v-if="c.emails_hojas_ruta"><strong>Hojas de ruta:</strong> {{ c.emails_hojas_ruta }}</div>
+                                    <div v-if="c.emails_hojas_ruta"><strong>Aviso de envío:</strong> {{ c.emails_hojas_ruta }}</div>
                                     <div v-if="c.emails_pre_recibos"><strong>Pre-recibos:</strong> {{ c.emails_pre_recibos }}</div>
                                     <span v-if="!c.emails_facturas && !c.emails_recibos && !c.emails_hojas_ruta && !c.emails_pre_recibos">{{ c.email || '-' }}</span>
                                 </td>
@@ -724,8 +727,8 @@ const localidadNombre = (c) => {
                                 <InputError class="mt-1" :message="editForm.errors.emails_recibos" />
                             </div>
                             <div>
-                                <InputLabel value="Hojas de ruta" />
-                                <TextInput v-model="editForm.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="logistica@cliente.com" />
+                                <InputLabel value="Aviso de envío" />
+                                <TextInput v-model="editForm.emails_hojas_ruta" type="text" class="mt-1 block w-full" placeholder="envios@cliente.com" />
                                 <InputError class="mt-1" :message="editForm.errors.emails_hojas_ruta" />
                             </div>
                             <div>
