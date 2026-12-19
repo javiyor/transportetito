@@ -13,6 +13,8 @@ import { computed, ref, watch } from 'vue';
 const props = defineProps({
     empresas: Array,
     empresaId: [Number, null],
+    empresaActualId: [Number, null],
+    proximosNumerosPorEmpresa: Object,
     zonas: Array,
     cuentas: Array,
     cuitInicial: String,
@@ -98,10 +100,11 @@ const toggleCompartidos = () => {
     filtrar();
 };
 
+const empresaInicialId = props.empresaActualId || props.empresas?.[0]?.id || null;
 const form = useForm({
-    empresa_id: empresaFiltroId.value || props.empresaId || props.empresas?.[0]?.id || null,
+    empresa_id: empresaInicialId,
     zona_id: '',
-    numero_cliente: props.proximoNumeroCliente,
+    numero_cliente: Number(props.proximosNumerosPorEmpresa?.[empresaInicialId] ?? props.proximoNumeroCliente ?? 1),
     cuit: props.cuitInicial || '',
     razon_social: '',
     condicion_iva: '',
@@ -140,8 +143,10 @@ watch(() => form.razon_social, (razonSocial, anterior) => {
     }
 });
 
-watch(empresaFiltroId, (val) => {
-    form.empresa_id = val || props.empresaId || props.empresas?.[0]?.id || null;
+watch(() => form.empresa_id, (empresaId) => {
+    if (empresaId) {
+        form.numero_cliente = Number(props.proximosNumerosPorEmpresa?.[empresaId] ?? 1);
+    }
 });
 
 watch(() => form.es_proveedor, (val) => {
@@ -157,7 +162,10 @@ const submit = () => {
         preserveScroll: true,
         onSuccess: (responsePage) => {
             form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id');
-            form.numero_cliente = responsePage.props.proximoNumeroCliente || props.proximoNumeroCliente || 1;
+            form.numero_cliente = Number(responsePage.props.proximosNumerosPorEmpresa?.[form.empresa_id]
+                ?? responsePage.props.proximoNumeroCliente
+                ?? props.proximoNumeroCliente
+                ?? 1);
         },
     });
 };

@@ -30,7 +30,8 @@ class TerceroAdminController extends Controller
 
     public function index(Request $request)
     {
-        $empresaId = (int) ($request->query('empresa_id') ?: $request->user()->current_empresa_id ?: 0);
+        $empresaActualId = (int) ($request->user()->current_empresa_id ?: 0);
+        $empresaFiltroId = (int) ($request->query('empresa_id') ?: 0);
 
         $query = TerceroCuenta::query()
             ->with(['tercero:id,cuit,razon_social,condicion_iva,domicilio_fiscal', 'empresa:id,razon_social', 'provincia:id,nombre', 'localidadRel:id,nombre,provincia_id', 'cobradorUser:id,name', 'cuentaContableProveedor:id,codigo,nombre'])
@@ -42,9 +43,8 @@ class TerceroAdminController extends Controller
 
         $search = trim((string) ($request->query('search') ?: ''));
 
-        // Con búsqueda activa se busca en todas las empresas (la columna Empresa indica a cuál pertenece cada cuenta)
-        if ($empresaId > 0 && $search === '') {
-            $query->where('tercero_cuentas.empresa_id', $empresaId);
+        if ($empresaFiltroId > 0) {
+            $query->where('tercero_cuentas.empresa_id', $empresaFiltroId);
         }
 
         $compartidos = $request->query('compartidos') === '1';
@@ -112,25 +112,23 @@ class TerceroAdminController extends Controller
             });
         }
 
-        $proximoNumero = TerceroCuenta::query()
-            ->where('empresa_id', $empresaId > 0 ? $empresaId : 0)
-            ->max('numero_cliente');
-
-        if ($empresaId <= 0) {
-            $proximoNumero = TerceroCuenta::query()
-                ->where('empresa_id', $request->user()->current_empresa_id ?: 0)
-                ->max('numero_cliente');
-        }
+        $proximosNumerosPorEmpresa = TerceroCuenta::query()
+            ->selectRaw('empresa_id, COALESCE(MAX(numero_cliente), 0) + 1 as proximo_numero')
+            ->groupBy('empresa_id')
+            ->pluck('proximo_numero', 'empresa_id');
+        $proximoNumero = $proximosNumerosPorEmpresa->get($empresaActualId, 1);
 
         return Inertia::render('Admin/Terceros/Index', [
             'empresas' => Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social']),
             'zonas' => Zona::query()->where('activo', true)->orderBy('empresa_id')->orderBy('nombre')->get(['id', 'empresa_id', 'nombre']),
-            'empresaId' => $empresaId > 0 ? $empresaId : null,
+            'empresaId' => $empresaFiltroId > 0 ? $empresaFiltroId : null,
+            'empresaActualId' => $empresaActualId ?: null,
+            'proximosNumerosPorEmpresa' => $proximosNumerosPorEmpresa,
             'cuentas' => $cuentas,
             'cuitInicial' => $request->query('cuit') ?: null,
             'provincias' => Provincia::query()->orderBy('nombre')->get(['id', 'nombre']),
             'tipoInicial' => $request->query('tipo') ?: null,
-            'proximoNumeroCliente' => ($proximoNumero ?? 0) + 1,
+            'proximoNumeroCliente' => $proximoNumero,
             'cobradores' => User::query()->role('cobrador')->orderBy('name')->get(['id', 'name']),
             'cuentasContables' => \App\Models\CuentaContable::query()
                 ->where('activo', true)
