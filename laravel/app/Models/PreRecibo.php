@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use App\Models\PreReciboAplicacion;
 use App\Models\PreReciboItem;
 use App\Models\HojaRuta;
@@ -62,5 +63,10 @@ class PreRecibo extends Model
     public function aplicaciones(): HasMany
     {
         return $this->hasMany(PreReciboAplicacion::class, 'pre_recibo_id');
+    }
+
+    public function recibo(): HasOne
+    {
+        return $this->hasOne(Recibo::class, 'pre_recibo_id');
     }
 }

@@ -5,6 +5,7 @@ import BackLink from '@/Components/BackLink.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import { computed, watch } from 'vue';
+import { formatNum } from '@/Utils/format.js';
 
 const props = defineProps({
     preRecibo: Object,
@@ -14,6 +15,7 @@ const props = defineProps({
     empresaDestinoId: Number,
     comprobantesPendientes: Array,
     aplicacionesIniciales: Array,
+    recibosCoincidentes: Array,
 });
 
 const page = usePage();
@@ -29,23 +31,72 @@ const confirmForm = useForm({
     empresa_id: props.empresaDestinoId,
     aplicaciones: makeAplicaciones(),
 });
+const medioPagoLabel = (medio) => ({
+    ef: 'Efectivo', efectivo: 'Efectivo', transf: 'Transferencia', transferencia: 'Transferencia',
+    cheque: 'Cheque recibido', cheque_tercero: 'Cheque recibido', cheque_propio: 'Cheque propio',
+})[String(medio || '').toLowerCase()] || medio || 'Otro';
+const paymentForm = useForm({
+    items: (props.preRecibo.items || []).map((item) => {
+        const detalle = item.detalle || {};
+        return {
+            id: item.id,
+            medio: ({ ef: 'efectivo', transf: 'transferencia', cheque: 'cheque_tercero' })[String(item.medio || '').toLowerCase()] || item.medio,
+            importe: item.importe,
+            moneda: item.moneda,
+            cheque_tipo: detalle.tipo || (String(detalle.numero || '').startsWith('E') ? 'echeq' : 'fisico'),
+            cheque_numero: detalle.numero || '',
+            cheque_banco: detalle.banco || '',
+            cheque_titular: detalle.titular || '',
+            cheque_fecha_vencimiento: detalle.fecha_vencimiento || '',
+            referencia: detalle.referencia || '',
+        };
+    }),
+});
+const vincularForm = useForm({ empresa_id: props.empresaDestinoId, recibo_id: '' });
 const totalImputado = computed(() => (confirmForm.aplicaciones || []).reduce((total, aplicacion) => total + Number(aplicacion.importe || 0), 0));
 const saldoACuenta = computed(() => Math.max(0, Number(props.preRecibo.total || 0) - totalImputado.value));
-const formError = computed(() => Object.values(confirmForm.errors).find(Boolean) || null);
+const formError = computed(() => Object.values({ ...paymentForm.errors, ...confirmForm.errors, ...vincularForm.errors }).find(Boolean) || null);
 
 watch(() => props.empresaDestinoId, (empresaId) => {
     confirmForm.empresa_id = empresaId;
     confirmForm.aplicaciones = makeAplicaciones();
+    vincularForm.empresa_id = empresaId;
 });
 
 const cambiarEmpresa = (empresaId) => {
     router.get(route('cobranzas.pre-recibos.show', props.preRecibo.id), { empresa_id: empresaId }, { preserveScroll: true, preserveState: true });
 };
 
+const payloadFormaPago = () => ({
+    items: paymentForm.items.map((item) => ({
+        id: item.id,
+        medio: item.medio,
+        cheque_tipo: item.cheque_tipo,
+        cheque_numero: item.cheque_numero,
+        cheque_banco: item.cheque_banco,
+        cheque_titular: item.cheque_titular,
+        cheque_fecha_vencimiento: item.cheque_fecha_vencimiento,
+        referencia: item.referencia,
+    })),
+});
+
+const guardarMediosPago = () => paymentForm.put(route('cobranzas.pre-recibos.items.update', props.preRecibo.id), {
+    preserveScroll: true,
+    onSuccess: () => paymentForm.defaults(),
+});
+
+const vincularRecibo = (recibo) => {
+    if (paymentForm.isDirty || vincularForm.processing) return;
+    if (!window.confirm(`¿Vincular el pre-recibo #${props.preRecibo.id} con el recibo #${recibo.numero_interno || recibo.id}? Se conservarán las aplicaciones actuales del recibo.`)) return;
+    vincularForm.recibo_id = recibo.id;
+    vincularForm.post(route('cobranzas.pre-recibos.vincular-recibo', props.preRecibo.id), { preserveScroll: true });
+};
+
 const confirmar = () => {
     confirmForm.transform((data) => ({
         ...data,
         aplicaciones: data.aplicaciones.filter((aplicacion) => Number(aplicacion.importe) > 0),
+        ...payloadFormaPago(),
     })).post(route('cobranzas.pre-recibos.confirm', props.preRecibo.id));
 };
 
@@ -119,81 +170,103 @@ const formatFecha = (value) => {
             <div class="bg-white shadow sm:rounded-lg p-4">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
-                        <div class="text-xs text-gray-500">Cuenta</div>
-                        <div class="text-sm font-medium text-gray-900">{{ preRecibo.cuenta?.tercero?.razon_social || '-' }}</div>
-                        <div class="text-xs text-gray-500">CUIT {{ preRecibo.cuenta?.tercero?.cuit || '-' }} · Nro {{ preRecibo.cuenta?.numero_cliente || '-' }}</div>
+                        <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Cliente</div>
+                        <div class="mt-1 text-base font-semibold text-gray-900">{{ preRecibo.cuenta?.tercero?.razon_social || '-' }}</div>
+                        <div class="text-xs text-gray-500">CUIT {{ preRecibo.cuenta?.tercero?.cuit || '-' }} · Cliente {{ preRecibo.cuenta?.numero_cliente || '-' }}</div>
+                    </div>
+                    <div class="rounded-lg border border-indigo-100 bg-indigo-50 px-4 py-3">
+                        <div class="text-xs font-medium uppercase tracking-wide text-indigo-700">Importe del pre-recibo</div>
+                        <div class="mt-1 text-2xl font-bold text-indigo-900">{{ preRecibo.moneda }} {{ formatNum(preRecibo.total) }}</div>
+                        <div v-if="preRecibo.moneda !== 'ARS'" class="text-xs text-indigo-700">Cotización {{ preRecibo.cotizacion_ars }}</div>
                     </div>
                     <div>
-                        <div class="text-xs text-gray-500">Total</div>
-                        <div class="text-sm font-medium text-gray-900">{{ preRecibo.moneda }} {{ preRecibo.total }}</div>
-                        <div v-if="preRecibo.moneda !== 'ARS'" class="text-xs text-gray-500">Cotizacion {{ preRecibo.cotizacion_ars }}</div>
-                    </div>
-                    <div>
-                        <div class="text-xs text-gray-500">Hoja</div>
-                        <div class="text-sm font-medium text-gray-900">
+                        <div class="text-xs font-medium uppercase tracking-wide text-gray-500">Origen</div>
+                        <div class="mt-1 text-sm font-medium text-gray-900">{{ preRecibo.empresa?.razon_social || '-' }}</div>
+                        <div class="text-xs text-gray-500">
                             <Link class="text-indigo-600 hover:text-indigo-800" :href="route('operacion.repartos.hojas.show', preRecibo.hoja_ruta_id)">Hoja #{{ preRecibo.hoja_ruta_id }}</Link>
+                            · {{ formatFecha(preRecibo.fecha) }} · {{ preRecibo.hoja_ruta?.deposito?.nombre || 'Sin depósito' }}
                         </div>
                     </div>
                 </div>
             </div>
 
             <div class="bg-white shadow sm:rounded-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-200">
-                    <h3 class="text-base font-semibold text-gray-900">Items de cobro</h3>
-                </div>
-
-                <div class="space-y-3 p-4 sm:hidden">
-                    <div v-for="it in (preRecibo.items || [])" :key="it.id" class="rounded-lg border border-gray-200 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <div class="text-sm font-semibold text-gray-900">{{ it.medio }}</div>
-                                <div class="text-xs text-gray-500">{{ it.moneda }} {{ it.importe }}</div>
-                            </div>
-                            <div class="text-xs text-gray-500">{{ it.moneda === 'ARS' ? '-' : it.cotizacion_ars }}</div>
-                        </div>
-                        <template v-if="it.detalle?.foto_remito_firmado">
-                            <a :href="'/storage/' + it.detalle.foto_remito_firmado" target="_blank" class="text-xs text-indigo-600 hover:text-indigo-800 underline block mt-2">Ver remito firmado</a>
-                        </template>
-                        <template v-if="it.detalle?.foto_comprobante_pago">
-                            <a :href="'/storage/' + it.detalle.foto_comprobante_pago" target="_blank" class="text-xs text-indigo-600 hover:text-indigo-800 underline block">Ver comprobante pago</a>
-                        </template>
-                        <pre class="mt-3 text-xs bg-gray-50 border border-gray-200 rounded p-2 overflow-auto whitespace-pre-wrap">{{ it.detalle ? JSON.stringify(it.detalle, null, 2) : '' }}</pre>
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-900">Formas de pago recibidas</h3>
+                        <p class="text-xs text-gray-500">Podés corregir el medio y los datos asociados antes de confirmar.</p>
                     </div>
+                    <SecondaryButton v-if="preRecibo.estado === 'borrador'" :disabled="paymentForm.processing || confirmForm.processing" @click="guardarMediosPago">
+                        {{ paymentForm.processing ? 'Guardando...' : 'Guardar formas de pago' }}
+                    </SecondaryButton>
                 </div>
 
-                <div class="hidden sm:block overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200">
-                        <thead class="bg-gray-50">
-                            <tr>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Medio</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Importe</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cotizacion</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Detalle</th>
-                            </tr>
-                        </thead>
-                        <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="it in (preRecibo.items || [])" :key="it.id">
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{{ it.medio }}</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{{ it.moneda }} {{ it.importe }}</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{{ it.moneda === 'ARS' ? '-' : it.cotizacion_ars }}</td>
-                                <td class="px-6 py-4 text-sm text-gray-700">
-                                    <template v-if="it.detalle?.foto_remito_firmado">
-                                        <a :href="'/storage/' + it.detalle.foto_remito_firmado" target="_blank" class="text-xs text-indigo-600 hover:text-indigo-800 underline block">Ver remito firmado</a>
-                                    </template>
-                                    <template v-if="it.detalle?.foto_comprobante_pago">
-                                        <a :href="'/storage/' + it.detalle.foto_comprobante_pago" target="_blank" class="text-xs text-indigo-600 hover:text-indigo-800 underline block">Ver comprobante pago</a>
-                                    </template>
-                                    <pre v-if="it.detalle" class="text-xs bg-gray-50 border border-gray-200 rounded p-2 overflow-auto mt-1">{{ JSON.stringify(it.detalle, null, 2) }}</pre>
-                                </td>
-                            </tr>
-
-                            <tr v-if="!(preRecibo.items || []).length">
-                                <td colspan="4" class="px-6 py-4 text-center text-sm text-gray-500">Sin items.</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div class="space-y-3 p-4">
+                    <article v-for="(pago, index) in paymentForm.items" :key="pago.id" class="rounded-lg border border-gray-200 bg-gray-50 p-3 sm:p-4">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(14rem,1fr),auto] sm:items-end">
+                            <label class="block text-xs font-medium text-gray-600">Medio de pago
+                                <select v-model="pago.medio" :disabled="preRecibo.estado !== 'borrador'" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                    <option value="efectivo">Efectivo</option>
+                                    <option value="transferencia">Transferencia</option>
+                                    <option value="cheque_tercero">Cheque recibido</option>
+                                    <option value="cheque_propio">Cheque propio</option>
+                                </select>
+                            </label>
+                            <div class="rounded-md bg-white px-3 py-2 text-right">
+                                <div class="text-[10px] uppercase tracking-wide text-gray-500">Importe</div>
+                                <div class="font-mono text-lg font-semibold text-gray-900">{{ pago.moneda }} {{ formatNum(pago.importe) }}</div>
+                            </div>
+                        </div>
+                        <div v-if="['cheque_tercero', 'cheque_propio'].includes(pago.medio)" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                            <label class="text-xs text-gray-600">Tipo
+                                <select v-model="pago.cheque_tipo" :disabled="preRecibo.estado !== 'borrador'" class="mt-1 block w-full rounded-md border-gray-300 text-sm"><option value="fisico">Cheque físico</option><option value="echeq">E-cheq</option></select>
+                            </label>
+                            <label class="text-xs text-gray-600">Número
+                                <input v-model="pago.cheque_numero" :disabled="preRecibo.estado !== 'borrador'" type="text" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                            </label>
+                            <label class="text-xs text-gray-600">Banco
+                                <input v-model="pago.cheque_banco" :disabled="preRecibo.estado !== 'borrador'" type="text" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                            </label>
+                            <label class="text-xs text-gray-600">Titular
+                                <input v-model="pago.cheque_titular" :disabled="preRecibo.estado !== 'borrador'" type="text" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                            </label>
+                            <label class="text-xs text-gray-600">Vencimiento
+                                <input v-model="pago.cheque_fecha_vencimiento" :disabled="preRecibo.estado !== 'borrador'" type="date" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                            </label>
+                        </div>
+                        <label v-else-if="pago.medio === 'transferencia'" class="mt-3 block text-xs text-gray-600">Referencia de transferencia
+                            <input v-model="pago.referencia" :disabled="preRecibo.estado !== 'borrador'" type="text" class="mt-1 block w-full rounded-md border-gray-300 text-sm" />
+                        </label>
+                        <div v-if="preRecibo.items[index]?.detalle?.foto_remito_firmado || preRecibo.items[index]?.detalle?.foto_comprobante_pago" class="mt-3 flex flex-wrap gap-3 border-t border-gray-200 pt-2">
+                            <a v-if="preRecibo.items[index]?.detalle?.foto_remito_firmado" :href="'/storage/' + preRecibo.items[index].detalle.foto_remito_firmado" target="_blank" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">Ver remito firmado</a>
+                            <a v-if="preRecibo.items[index]?.detalle?.foto_comprobante_pago" :href="'/storage/' + preRecibo.items[index].detalle.foto_comprobante_pago" target="_blank" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">Ver comprobante de pago</a>
+                        </div>
+                    </article>
+                    <div v-if="!paymentForm.items.length" class="rounded-md border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500">Este pre-recibo no tiene formas de pago cargadas.</div>
                 </div>
             </div>
+
+            <div v-if="preRecibo.recibo" class="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900">
+                Este pre-recibo ya está vinculado al recibo #{{ preRecibo.recibo.numero_interno || preRecibo.recibo.id }}. Se conservaron las aplicaciones que tenía ese recibo.
+            </div>
+            <section v-else-if="preRecibo.estado === 'borrador' && (recibosCoincidentes || []).length" class="overflow-hidden rounded-lg border border-amber-200 bg-amber-50 shadow-sm">
+                <div class="border-b border-amber-200 px-4 py-3">
+                    <h3 class="text-sm font-semibold text-amber-950">Posible recibo duplicado</h3>
+                    <p class="mt-1 text-xs text-amber-900">Encontramos recibos del mismo cliente, empresa destino, fecha, moneda, importe y formas de pago. Vinculá el correspondiente para evitar generar otro recibo.</p>
+                    <p v-if="paymentForm.isDirty" class="mt-1 text-xs font-medium text-amber-900">Guardá primero los cambios de formas de pago para volver a comprobar coincidencias.</p>
+                </div>
+                <div class="divide-y divide-amber-100">
+                    <div v-for="recibo in recibosCoincidentes" :key="recibo.id" class="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3">
+                        <div>
+                            <div class="text-sm font-semibold text-gray-900">Recibo #{{ recibo.numero_interno || recibo.id }}</div>
+                            <div class="text-xs text-gray-600">{{ formatFecha(recibo.fecha) }} · {{ recibo.moneda }} {{ formatNum(recibo.total) }}</div>
+                        </div>
+                        <PrimaryButton :disabled="vincularForm.processing || paymentForm.isDirty" @click="vincularRecibo(recibo)">
+                            {{ vincularForm.processing ? 'Vinculando...' : 'Vincular pre-recibo' }}
+                        </PrimaryButton>
+                    </div>
+                </div>
+            </section>
 
             <div class="bg-white shadow sm:rounded-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-200">

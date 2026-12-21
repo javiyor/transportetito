@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Cobranzas;
 
 use App\Http\Controllers\Controller;
 use App\Models\PreRecibo;
+use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
 use App\Services\Cobranzas\PreReciboConfirmer;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,17 @@ class PreReciboItemsUpdateController extends Controller
         PreReciboConfirmer $confirmer,
     ): RedirectResponse {
         $cuenta = $preRecibo->cuenta()->firstOrFail();
-        abort_unless($request->user()->hasRole('admin') || $access->puedeAcceder($request->user(), $cuenta), 404);
+        $user = $request->user();
+        $relatedAccountIsAccessible = TerceroCuenta::query()
+            ->where('tercero_id', $cuenta->tercero_id)
+            ->where(function ($query) use ($user) {
+                $query->where('empresa_id', (int) $user->current_empresa_id);
+                if ($user->hasRole('cobrador')) {
+                    $query->orWhere('cobrador_user_id', $user->id);
+                }
+            })
+            ->exists();
+        abort_unless($user->hasRole('admin') || $access->puedeAcceder($user, $cuenta) || $relatedAccountIsAccessible, 404);
 
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1'],

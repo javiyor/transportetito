@@ -138,7 +138,10 @@ const submitAnular = () => {
                     </div>
                     <div>
                         <div class="text-xs text-gray-500">Pre-recibo origen</div>
-                        <div class="text-sm font-medium text-gray-900">{{ recibo.pre_recibo_id ? ('#' + recibo.pre_recibo_id) : '-' }}</div>
+                        <div class="text-sm font-medium text-gray-900">
+                            <Link v-if="recibo.pre_recibo_id" class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', { preRecibo: recibo.pre_recibo_id, empresa_id: recibo.empresa_id })">#{{ recibo.pre_recibo_id }}</Link>
+                            <span v-else>-</span>
+                        </div>
                     </div>
                     <div v-if="totalRetenciones > 0">
                         <div class="text-xs text-gray-500">Retenciones</div>

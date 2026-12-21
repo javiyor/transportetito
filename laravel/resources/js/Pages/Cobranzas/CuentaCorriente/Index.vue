@@ -148,6 +148,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                             <option value="vencido">Vencidos +30</option>
                             <option value="con_saldo">Con saldo distinto de cero</option>
                             <option value="sin_saldo">Sin saldo</option>
+                            <option value="con_pre_recibos">Con pre-recibos pendientes</option>
                         </select>
                     </div>
                     <div>

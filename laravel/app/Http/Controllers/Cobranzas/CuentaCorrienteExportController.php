@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Cobranzas;
 
 use App\Http\Controllers\Controller;
 use App\Models\CtaCteMovimiento;
+use App\Models\PreRecibo;
 use App\Models\TerceroCuenta;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -82,7 +83,17 @@ class CuentaCorrienteExportController extends Controller
         $movimientos = $movimientosQuery->get()
             ->groupBy('tercero_cuenta_id');
 
-        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $verTodasEmpresas) {
+        $cuentasPorTercero = TerceroCuenta::query()
+            ->whereIn('tercero_id', $cuentas->pluck('tercero_id')->filter()->unique())
+            ->pluck('tercero_id', 'id');
+        $preRecibosPorTercero = PreRecibo::query()
+            ->whereIn('tercero_cuenta_id', $cuentasPorTercero->keys())
+            ->where('estado', 'borrador')
+            ->get(['tercero_cuenta_id'])
+            ->groupBy(fn (PreRecibo $preRecibo) => $cuentasPorTercero->get($preRecibo->tercero_cuenta_id))
+            ->map(fn ($items) => $items->count());
+
+        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $verTodasEmpresas, $preRecibosPorTercero) {
             $items = $movimientos->get($cuenta->id, collect());
             $saldo = round((float) $items->sum('importe_signed'), 2);
             $vencido30 = round(max(0, (float) $items->where('fecha', '<=', $cutoff)->sum('importe_signed')), 2);
@@ -98,25 +109,27 @@ class CuentaCorrienteExportController extends Controller
                 'cobrador' => $cuenta->cobradorUser?->name,
                 'saldo' => $saldo,
                 'vencido_30' => $vencido30,
+                'pre_recibos_count' => (int) $preRecibosPorTercero->get($cuenta->tercero_id, 0),
             ];
         })->filter(function (array $row) use ($tipoFiltro) {
             return match ($tipoFiltro) {
                 'vencido' => $row['vencido_30'] > 0,
                 'con_saldo' => $row['saldo'] > 0,
                 'sin_saldo' => $row['saldo'] <= 0,
+                'con_pre_recibos' => $row['pre_recibos_count'] > 0,
                 default => true,
             };
         });
 
         return response()->streamDownload(function () use ($rows) {
             $fh = fopen('php://output', 'w');
-            $headers = ['Nro cliente', 'Razon social', 'CUIT', 'Zona', 'Ciudad', 'Barrio', 'Cobrador', 'Saldo', 'Vencido +30'];
+            $headers = ['Nro cliente', 'Razon social', 'CUIT', 'Zona', 'Ciudad', 'Barrio', 'Cobrador', 'Saldo', 'Vencido +30', 'Pre-recibos pendientes'];
             if (($rows->first()['empresa'] ?? null) !== null) {
                 array_unshift($headers, 'Empresa');
             }
             fputcsv($fh, $headers);
             foreach ($rows as $row) {
-                $values = [$row['numero_cliente'], $row['razon_social'], $row['cuit'], $row['zona'], $row['localidad'], $row['barrio'], $row['cobrador'], $row['saldo'], $row['vencido_30']];
+                $values = [$row['numero_cliente'], $row['razon_social'], $row['cuit'], $row['zona'], $row['localidad'], $row['barrio'], $row['cobrador'], $row['saldo'], $row['vencido_30'], $row['pre_recibos_count']];
                 if ($row['empresa'] !== null) {
                     array_unshift($values, $row['empresa']);
                 }

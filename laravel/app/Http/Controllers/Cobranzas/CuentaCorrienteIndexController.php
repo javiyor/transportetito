@@ -247,6 +247,7 @@ class CuentaCorrienteIndexController extends Controller
                 'vencido' => $row['vencido_30'] > 0,
                 'con_saldo' => abs($row['saldo']) > 0.01,
                 'sin_saldo' => abs($row['saldo']) <= 0.01,
+                'con_pre_recibos' => $row['pre_recibos_count'] > 0,
                 default => true,
             };
         })->values();

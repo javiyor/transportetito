@@ -150,6 +150,7 @@ class PreReciboConfirmer
                 ->get(['id', 'tipo', 'estado', 'total', 'fecha_emision', 'comprobante_origen_id']);
             $recibosAplicados = ReciboAplicacion::query()
                 ->join('recibos', 'recibos.id', '=', 'recibo_aplicaciones.recibo_id')
+                ->where('recibos.empresa_id', $empresaDestinoId)
                 ->where('recibos.tercero_cuenta_id', $cuentaDestino->id)
                 ->where('recibos.estado', '!=', 'anulada')
                 ->whereIn('recibo_aplicaciones.comprobante_id', $targetComprobantes->pluck('id'))

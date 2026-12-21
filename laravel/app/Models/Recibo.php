@@ -9,6 +9,7 @@ use App\Models\Empresa;
 use App\Models\ReciboAplicacion;
 use App\Models\ReciboItem;
 use App\Models\TerceroCuenta;
+use App\Models\PreRecibo;
 
 class Recibo extends Model
 {
@@ -46,6 +47,11 @@ class Recibo extends Model
     public function cuenta(): BelongsTo
     {
         return $this->belongsTo(TerceroCuenta::class, 'tercero_cuenta_id');
+    }
+
+    public function preRecibo(): BelongsTo
+    {
+        return $this->belongsTo(PreRecibo::class, 'pre_recibo_id');
     }
 
     public function items(): HasMany

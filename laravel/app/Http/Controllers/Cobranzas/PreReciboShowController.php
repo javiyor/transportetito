@@ -9,6 +9,7 @@ use App\Models\PreRecibo;
 use App\Models\ReciboAplicacion;
 use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
+use App\Services\Cobranzas\PreReciboDuplicateMatcher;
 use App\Services\Cobranzas\SaldoNotasCreditoService;
 use App\Services\Mail\CompanyEmailRecipients;
 use App\Services\Mail\MailDeliveryPreferences;
@@ -25,6 +26,7 @@ class PreReciboShowController extends Controller
         CompanyEmailRecipients $emailRecipients,
         CuentaCorrienteAccess $access,
         SaldoNotasCreditoService $saldoNotasCredito,
+        PreReciboDuplicateMatcher $duplicateMatcher,
     ): Response {
         $user = $request->user();
         $sourceAccount = $preRecibo->cuenta()->firstOrFail();
@@ -61,6 +63,7 @@ class PreReciboShowController extends Controller
 
         $recibosAplicados = ReciboAplicacion::query()
             ->join('recibos', 'recibos.id', '=', 'recibo_aplicaciones.recibo_id')
+            ->where('recibos.empresa_id', $targetAccount->empresa_id)
             ->where('recibos.tercero_cuenta_id', $targetAccount->id)
             ->where('recibos.estado', '!=', 'anulada')
             ->whereIn('recibo_aplicaciones.comprobante_id', $comprobantes->pluck('id'))
@@ -84,6 +87,7 @@ class PreReciboShowController extends Controller
         $preRecibo->load([
             'cuenta.tercero:id,razon_social,cuit',
             'empresa:id,razon_social',
+            'recibo:id,pre_recibo_id,empresa_id,numero_interno,fecha,total,moneda',
             'hojaRuta.deposito:id,nombre',
             'items',
             'aplicaciones.comprobante:id,moneda,total',
@@ -109,6 +113,17 @@ class PreReciboShowController extends Controller
             : collect();
 
         $empresa = Empresa::query()->findOrFail($targetAccount->empresa_id);
+        $recibosCoincidentes = $preRecibo->estado === 'borrador'
+            ? $duplicateMatcher->coincidentes($preRecibo, $targetAccount)
+                ->map(fn ($recibo) => [
+                    'id' => $recibo->id,
+                    'numero_interno' => $recibo->numero_interno,
+                    'fecha' => $recibo->fecha?->format('Y-m-d'),
+                    'total' => (float) $recibo->total,
+                    'moneda' => $recibo->moneda,
+                ])
+                ->values()
+            : collect();
 
         return Inertia::render('Cobranzas/PreRecibos/Show', [
             'preRecibo' => $preRecibo,
@@ -120,6 +135,7 @@ class PreReciboShowController extends Controller
             'empresaDestinoId' => (int) $targetAccount->empresa_id,
             'comprobantesPendientes' => $pendientes,
             'aplicacionesIniciales' => $aplicacionesIniciales,
+            'recibosCoincidentes' => $recibosCoincidentes,
             'mailPreferences' => $mailPreferences->defaults(),
             'receiptEmailAvailable' => $emailRecipients->resolve(
                 $empresa,
