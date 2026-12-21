@@ -9,6 +9,7 @@ use App\Models\PreReciboAplicacion;
 use App\Models\PreReciboItem;
 use App\Models\HojaRuta;
 use App\Models\TerceroCuenta;
+use App\Models\Empresa;
 
 class PreRecibo extends Model
 {
@@ -41,6 +42,11 @@ class PreRecibo extends Model
     public function hojaRuta(): BelongsTo
     {
         return $this->belongsTo(HojaRuta::class, 'hoja_ruta_id');
+    }
+
+    public function empresa(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class);
     }
 
     public function cuenta(): BelongsTo

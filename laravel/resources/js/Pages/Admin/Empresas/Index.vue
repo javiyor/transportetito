@@ -23,6 +23,7 @@ const createForm = useForm({
     razon_social: '',
     cuit: '',
     cbu_fce: '',
+    alias_bancario: '',
     condicion_iva_id: '',
     numero_inscripcion_ingresos_brutos: '',
     fecha_inicio_actividades: '',
@@ -62,7 +63,7 @@ const submitCreate = () => {
     createForm.post(route('admin.empresas.store'), {
         preserveScroll: true,
         onSuccess: () => {
-            createForm.reset('razon_social', 'cuit', 'cbu_fce', 'condicion_iva_id', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'logo');
+            createForm.reset('razon_social', 'cuit', 'cbu_fce', 'alias_bancario', 'condicion_iva_id', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'logo');
             createLogoPreview.value = null;
         },
     });
@@ -74,6 +75,7 @@ const editForm = useForm({
     razon_social: '',
     cuit: '',
     cbu_fce: '',
+    alias_bancario: '',
     condicion_iva_id: '',
     numero_inscripcion_ingresos_brutos: '',
     fecha_inicio_actividades: '',
@@ -106,6 +108,7 @@ const openEdit = (e) => {
     editForm.razon_social = e.razon_social;
     editForm.cuit = e.cuit;
     editForm.cbu_fce = e.cbu_fce || '';
+    editForm.alias_bancario = e.alias_bancario || '';
     editForm.condicion_iva_id = e.condicion_iva_id || '';
     editForm.numero_inscripcion_ingresos_brutos = e.numero_inscripcion_ingresos_brutos || '';
     editForm.fecha_inicio_actividades = e.fecha_inicio_actividades || '';
@@ -191,6 +194,11 @@ const confirmDelete = (e) => {
                         <InputLabel value="CBU emisor FCE (22 dígitos)" />
                         <TextInput v-model="createForm.cbu_fce" type="text" inputmode="numeric" maxlength="22" class="mt-1 block w-full" />
                         <InputError class="mt-2" :message="createForm.errors.cbu_fce" />
+                    </div>
+                    <div>
+                        <InputLabel value="Alias bancario" />
+                        <TextInput v-model="createForm.alias_bancario" type="text" maxlength="100" class="mt-1 block w-full" />
+                        <InputError class="mt-2" :message="createForm.errors.alias_bancario" />
                     </div>
 
                     <div>
@@ -388,6 +396,11 @@ const confirmDelete = (e) => {
                         <InputLabel value="CBU emisor FCE (22 dígitos)" class="!text-xs" />
                         <TextInput v-model="editForm.cbu_fce" type="text" inputmode="numeric" maxlength="22" class="mt-0.5 block w-full text-sm py-1" />
                         <InputError class="mt-1 text-xs" :message="editForm.errors.cbu_fce" />
+                    </div>
+                    <div>
+                        <InputLabel value="Alias bancario" class="!text-xs" />
+                        <TextInput v-model="editForm.alias_bancario" type="text" maxlength="100" class="mt-0.5 block w-full text-sm py-1" />
+                        <InputError class="mt-1 text-xs" :message="editForm.errors.alias_bancario" />
                     </div>
                     <div>
                         <InputLabel value="Condicion IVA" class="!text-xs" />

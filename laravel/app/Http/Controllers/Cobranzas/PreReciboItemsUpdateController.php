@@ -17,11 +17,8 @@ class PreReciboItemsUpdateController extends Controller
         CuentaCorrienteAccess $access,
         PreReciboConfirmer $confirmer,
     ): RedirectResponse {
-        $empresaId = (int) ($request->user()->current_empresa_id ?: 0);
-        abort_unless((int) $preRecibo->empresa_id === $empresaId, 404);
-
         $cuenta = $preRecibo->cuenta()->firstOrFail();
-        abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
+        abort_unless($request->user()->hasRole('admin') || $access->puedeAcceder($request->user(), $cuenta), 404);
 
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1'],

@@ -239,8 +239,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                         <div v-if="c.pre_recibos_count" class="mt-1 border-t border-gray-100 pt-1">
                             <div class="text-[9px] uppercase tracking-wider text-gray-500">Pre-recibos</div>
                             <div class="flex flex-wrap gap-x-2 gap-y-1">
-                                <Link v-for="preRecibo in c.pre_recibos" :key="preRecibo.id" class="text-[10px] text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', preRecibo.id)" :title="`${preRecibo.estado} · ${preRecibo.fecha || ''}`">#{{ preRecibo.id }} · {{ preRecibo.estado }}</Link>
-                                <span v-if="c.pre_recibos_count > c.pre_recibos.length" class="text-[10px] text-gray-500">+{{ c.pre_recibos_count - c.pre_recibos.length }}</span>
+                                <Link v-for="preRecibo in c.pre_recibos" :key="preRecibo.id" class="text-[10px] text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', { preRecibo: preRecibo.id, empresa_id: c.empresa_id })" :title="`${preRecibo.empresa || ''} · ${preRecibo.estado} · ${preRecibo.fecha || ''}`">{{ preRecibo.moneda }} {{ formatNum(preRecibo.total) }} · #{{ preRecibo.id }} · {{ preRecibo.empresa }}</Link>
                             </div>
                         </div>
                         <div v-if="expandedRows[c.id] && c.docs_pendientes?.length" class="border-t border-gray-100 pt-1 mt-1">
@@ -306,8 +305,7 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                     </td>
                                     <td class="px-1 py-1 text-[10px] text-gray-700">
                                         <div v-if="c.pre_recibos_count" class="flex max-w-[170px] flex-wrap gap-x-1 gap-y-0.5">
-                                            <Link v-for="preRecibo in c.pre_recibos" :key="preRecibo.id" class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', preRecibo.id)" :title="`${preRecibo.estado} · ${preRecibo.fecha || ''} · ${preRecibo.moneda} ${formatNum(preRecibo.total)}`">#{{ preRecibo.id }} ({{ preRecibo.estado }})</Link>
-                                            <span v-if="c.pre_recibos_count > c.pre_recibos.length" class="text-gray-500">+{{ c.pre_recibos_count - c.pre_recibos.length }}</span>
+                                            <Link v-for="preRecibo in c.pre_recibos" :key="preRecibo.id" class="text-indigo-600 hover:text-indigo-800" :href="route('cobranzas.pre-recibos.show', { preRecibo: preRecibo.id, empresa_id: c.empresa_id })" :title="`${preRecibo.estado} · ${preRecibo.fecha || ''}`">{{ preRecibo.moneda }} {{ formatNum(preRecibo.total) }} · #{{ preRecibo.id }} <span class="text-gray-500">{{ preRecibo.empresa }}</span></Link>
                                         </div>
                                         <span v-else class="text-gray-400">—</span>
                                     </td>

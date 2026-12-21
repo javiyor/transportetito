@@ -16,6 +16,7 @@ class Empresa extends Model
         'razon_social',
         'cuit',
         'cbu_fce',
+        'alias_bancario',
         'condicion_iva',
         'condicion_iva_id',
         'numero_inscripcion_ingresos_brutos',

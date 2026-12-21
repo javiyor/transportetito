@@ -174,7 +174,7 @@ const applyPwaUpdate = () => {
                                         </template>
 
                                         <template #content>
-                                            <DropdownLink :href="route('cobranzas.pre-recibos.index')">Cobranzas</DropdownLink>
+                                            <DropdownLink :href="route('cobranzas.pre-recibos.index')">Pre-recibos</DropdownLink>
                                             <DropdownLink :href="route('cobranzas.recibos.index')">Recibos</DropdownLink>
                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('finanzas.contrarreembolsos.index')">Contrarreembolsos</DropdownLink>
                                             <DropdownLink :href="route('cobranzas.cierre.index')">Cierre</DropdownLink>
@@ -486,7 +486,7 @@ const applyPwaUpdate = () => {
                             :href="route('cobranzas.pre-recibos.index')"
                             :active="route().current('cobranzas.*') && !route().current('cobranzas.recibos.*') && !route().current('cobranzas.cierre.*')"
                         >
-                            Cobranzas
+                            Pre-recibos
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="($page.props.tt?.roles || []).some((r) => ['cobranzas', 'cobranzas_admin', 'cobrador'].includes(r))"

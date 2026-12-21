@@ -87,13 +87,17 @@ class CuentaCorrienteIndexController extends Controller
             ->get();
 
         $cuentaIds = $cuentas->pluck('id');
+        $cuentasPorTercero = TerceroCuenta::query()
+            ->whereIn('tercero_id', $cuentas->pluck('tercero_id')->filter()->unique())
+            ->pluck('tercero_id', 'id');
         $preRecibosPorCuenta = PreRecibo::query()
-            ->whereIn('empresa_id', $empresaIds)
-            ->whereIn('tercero_cuenta_id', $cuentaIds)
+            ->whereIn('tercero_cuenta_id', $cuentasPorTercero->keys())
+            ->where('estado', 'borrador')
+            ->with('empresa:id,razon_social')
             ->orderByDesc('fecha')
             ->orderByDesc('id')
             ->get(['id', 'empresa_id', 'tercero_cuenta_id', 'estado', 'moneda', 'total', 'fecha'])
-            ->groupBy('tercero_cuenta_id');
+            ->groupBy(fn (PreRecibo $preRecibo) => $cuentasPorTercero->get($preRecibo->tercero_cuenta_id));
 
         $movimientosQuery = CtaCteMovimiento::query()
             ->whereIn('empresa_id', $empresaIds)
@@ -205,9 +209,11 @@ class CuentaCorrienteIndexController extends Controller
                     'arca_cae' => $nota->arca_cae,
                 ])
                 ->values();
-            $preRecibos = collect($preRecibosPorCuenta->get($cuenta->id, collect()))
+            $preRecibos = collect($preRecibosPorCuenta->get($cuenta->tercero_id, collect()))
                 ->map(fn (PreRecibo $preRecibo) => [
                     'id' => $preRecibo->id,
+                    'empresa_id' => $preRecibo->empresa_id,
+                    'empresa' => $preRecibo->empresa?->razon_social,
                     'estado' => $preRecibo->estado,
                     'moneda' => $preRecibo->moneda,
                     'total' => (float) $preRecibo->total,
@@ -217,6 +223,7 @@ class CuentaCorrienteIndexController extends Controller
 
             return [
                 'id' => $cuenta->id,
+                'empresa_id' => $cuenta->empresa_id,
                 'empresa' => $cuenta->empresa?->razon_social,
                 'numero_cliente' => $cuenta->numero_cliente,
                 'razon_social' => $cuenta->tercero?->razon_social,
@@ -232,7 +239,7 @@ class CuentaCorrienteIndexController extends Controller
                 'notas_credito' => $notasCredito,
                 'docs_count' => $docsPendientes->count() + $notasCredito->count(),
                 'docs_total' => round($docsPendientes->sum('total'), 2),
-                'pre_recibos' => $preRecibos->take(3)->all(),
+                'pre_recibos' => $preRecibos->all(),
                 'pre_recibos_count' => $preRecibos->count(),
             ];
         })->filter(function (array $row) use ($filtro) {

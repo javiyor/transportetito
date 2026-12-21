@@ -1,25 +1,52 @@
 <script setup>
-import { Head, useForm, Link, usePage } from '@inertiajs/vue3';
+import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BackLink from '@/Components/BackLink.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 const props = defineProps({
     preRecibo: Object,
     mailPreferences: Object,
     receiptEmailAvailable: Boolean,
+    empresasDestino: Array,
+    empresaDestinoId: Number,
+    comprobantesPendientes: Array,
+    aplicacionesIniciales: Array,
 });
 
 const page = usePage();
 const flashSuccess = computed(() => page.props.flash?.success);
+const flashError = computed(() => page.props.tt?.flash?.error || page.props.flash?.error || null);
+const makeAplicaciones = () => (props.comprobantesPendientes || []).map((comprobante) => ({
+    comprobante_id: comprobante.id,
+    importe: Number((props.aplicacionesIniciales || []).find((ap) => Number(ap.comprobante_id) === Number(comprobante.id))?.importe || 0),
+}));
 
 const confirmForm = useForm({
     send_email: !!props.receiptEmailAvailable && props.mailPreferences?.auto_send_pre_receipts_default !== false,
+    empresa_id: props.empresaDestinoId,
+    aplicaciones: makeAplicaciones(),
 });
+const totalImputado = computed(() => (confirmForm.aplicaciones || []).reduce((total, aplicacion) => total + Number(aplicacion.importe || 0), 0));
+const saldoACuenta = computed(() => Math.max(0, Number(props.preRecibo.total || 0) - totalImputado.value));
+const formError = computed(() => Object.values(confirmForm.errors).find(Boolean) || null);
+
+watch(() => props.empresaDestinoId, (empresaId) => {
+    confirmForm.empresa_id = empresaId;
+    confirmForm.aplicaciones = makeAplicaciones();
+});
+
+const cambiarEmpresa = (empresaId) => {
+    router.get(route('cobranzas.pre-recibos.show', props.preRecibo.id), { empresa_id: empresaId }, { preserveScroll: true, preserveState: true });
+};
+
 const confirmar = () => {
-    confirmForm.post(route('cobranzas.pre-recibos.confirm', props.preRecibo.id));
+    confirmForm.transform((data) => ({
+        ...data,
+        aplicaciones: data.aplicaciones.filter((aplicacion) => Number(aplicacion.importe) > 0),
+    })).post(route('cobranzas.pre-recibos.confirm', props.preRecibo.id));
 };
 
 const formatFecha = (value) => {
@@ -49,7 +76,7 @@ const formatFecha = (value) => {
                         <input type="checkbox" v-model="confirmForm.send_email" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" />
                         Enviar recibo por email
                     </label>
-                    <PrimaryButton v-if="preRecibo.estado !== 'confirmado'" :disabled="confirmForm.processing" @click.prevent="confirmar">Confirmar</PrimaryButton>
+                    <PrimaryButton v-if="preRecibo.estado !== 'confirmado'" :disabled="confirmForm.processing || totalImputado > Number(preRecibo.total) + 0.001" @click.prevent="confirmar">Confirmar</PrimaryButton>
                 </div>
             </div>
         </template>
@@ -57,6 +84,36 @@ const formatFecha = (value) => {
         <div class="max-w-7xl mx-auto py-4 sm:px-6 lg:px-8 space-y-3">
             <div v-if="flashSuccess" class="bg-green-50 border border-green-200 text-green-900 px-4 py-3 rounded">
                 {{ flashSuccess }}
+            </div>
+            <div v-if="flashError || formError" class="bg-red-50 border border-red-200 text-red-900 px-4 py-3 rounded">
+                {{ flashError || formError }}
+            </div>
+
+            <div v-if="preRecibo.estado !== 'confirmado'" class="bg-white shadow sm:rounded-lg p-4">
+                <label class="block text-sm font-medium text-gray-700">Empresa donde registrar e imputar el recibo</label>
+                <select :value="empresaDestinoId" class="mt-1 block w-full max-w-xl border-gray-300 rounded-md shadow-sm" @change="cambiarEmpresa(Number($event.target.value))">
+                    <option v-for="empresa in empresasDestino || []" :key="empresa.id" :value="empresa.id">{{ empresa.nombre }}</option>
+                </select>
+                <p class="mt-1 text-xs text-gray-500">Pre-recibo generado por {{ preRecibo.empresa?.razon_social || 'otra empresa' }}. El recibo definitivo se contabilizará en la empresa seleccionada.</p>
+                <div class="mt-4 overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500">
+                            <tr><th class="px-3 py-2">Comprobante pendiente</th><th class="px-3 py-2">Saldo</th><th class="px-3 py-2">Imputar</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                            <tr v-for="(comprobante, index) in comprobantesPendientes || []" :key="comprobante.id">
+                                <td class="px-3 py-2">{{ comprobante.tipo }} #{{ comprobante.id }} · {{ formatFecha(comprobante.fecha) }}</td>
+                                <td class="px-3 py-2">{{ comprobante.moneda }} {{ Number(comprobante.pendiente).toFixed(2) }}</td>
+                                <td class="px-3 py-2"><input v-model.number="confirmForm.aplicaciones[index].importe" type="number" min="0" :max="comprobante.pendiente" step="0.01" class="w-36 rounded-md border-gray-300 text-sm" /></td>
+                            </tr>
+                            <tr v-if="!(comprobantesPendientes || []).length"><td colspan="3" class="px-3 py-3 text-center text-gray-500">No hay comprobantes pendientes en esta empresa.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="mt-3 flex justify-end gap-6 text-sm">
+                    <span>Imputado: {{ preRecibo.moneda }} {{ totalImputado.toFixed(2) }}</span>
+                    <span class="font-semibold">A cuenta: {{ preRecibo.moneda }} {{ saldoACuenta.toFixed(2) }}</span>
+                </div>
             </div>
 
             <div class="bg-white shadow sm:rounded-lg p-4">
