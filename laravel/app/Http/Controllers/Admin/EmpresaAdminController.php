@@ -30,6 +30,7 @@ class EmpresaAdminController extends Controller
     {
         $data = $request->validate([
             'razon_social' => ['required', 'string', 'max:255'],
+            'direccion' => ['nullable', 'string', 'max:255'],
             'cuit' => ['required', 'string', 'max:32', 'unique:empresas,cuit'],
             'cbu_fce' => ['nullable', 'regex:/^[0-9]{22}$/'],
             'alias_bancario' => ['nullable', 'string', 'max:100'],
@@ -64,7 +65,7 @@ class EmpresaAdminController extends Controller
             unset($data['logo']);
         }
 
-        foreach (['telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce', 'alias_bancario'] as $k) {
+        foreach (['direccion', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce', 'alias_bancario'] as $k) {
             if (array_key_exists($k, $data) && trim((string) $data[$k]) === '') {
                 $data[$k] = null;
             }
@@ -87,6 +88,7 @@ class EmpresaAdminController extends Controller
     {
         $data = $request->validate([
             'razon_social' => ['required', 'string', 'max:255'],
+            'direccion' => ['nullable', 'string', 'max:255'],
             'cuit' => ['required', 'string', 'max:32', 'unique:empresas,cuit,'.$empresa->id],
             'cbu_fce' => ['nullable', 'regex:/^[0-9]{22}$/'],
             'alias_bancario' => ['nullable', 'string', 'max:100'],
@@ -124,7 +126,7 @@ class EmpresaAdminController extends Controller
             unset($data['logo']);
         }
 
-        foreach (['telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce', 'alias_bancario'] as $k) {
+        foreach (['direccion', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'whatsapp', 'sitio_web', 'instagram_url', 'facebook_url', 'linkedin_url', 'condicion_iva', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'cbu_fce', 'alias_bancario'] as $k) {
             if (array_key_exists($k, $data) && trim((string) $data[$k]) === '') {
                 $data[$k] = null;
             }

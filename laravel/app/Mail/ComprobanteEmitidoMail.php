@@ -23,13 +23,19 @@ class ComprobanteEmitidoMail extends Mailable
 
     public function build(): self
     {
-        $this->comprobante->loadMissing([
-            'empresa:id,razon_social,cuit',
+        $this->comprobante->load([
+            'empresa:id,razon_social,direccion,cuit,condicion_iva,numero_inscripcion_ingresos_brutos,fecha_inicio_actividades,telefono,email,whatsapp,sitio_web,arca_pv_default,instagram_url,facebook_url',
             'deposito:id,nombre',
-            'entregaCuenta.tercero:id,cuit,razon_social',
-            'facturarCuenta.tercero:id,cuit,razon_social',
-            'pedidos.remitente:id,razon_social,cuit',
-            'pedidos.destinatario:id,razon_social,cuit',
+            'entregaCuenta.tercero:id,cuit,razon_social,domicilio_fiscal,condicion_iva,condicion_iva_id',
+            'facturarCuenta.tercero:id,cuit,razon_social,domicilio_fiscal,condicion_iva,condicion_iva_id',
+            'facturarCuenta.tercero.condicionIva:id,codigo_afip,nombre',
+            'entregaCuenta.localidadRel:id,nombre',
+            'facturarCuenta.localidadRel:id,nombre',
+            'pedidos' => fn ($query) => $query->orderBy('pedidos.id'),
+            'pedidos.remitente:id,razon_social,cuit,domicilio_fiscal',
+            'pedidos.destinatario:id,razon_social,cuit,domicilio_fiscal',
+            'pedidos.remitenteCuenta.localidadRel:id,nombre',
+            'pedidos.destinatarioCuenta.localidadRel:id,nombre',
             'comprobanteOrigen:id,tipo,arca_tipo_cbte,arca_numero,arca_cae,fecha_emision,moneda,total',
         ]);
 

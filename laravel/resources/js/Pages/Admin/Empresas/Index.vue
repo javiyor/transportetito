@@ -21,6 +21,7 @@ const props = defineProps({
 
 const createForm = useForm({
     razon_social: '',
+    direccion: '',
     cuit: '',
     cbu_fce: '',
     alias_bancario: '',
@@ -63,7 +64,7 @@ const submitCreate = () => {
     createForm.post(route('admin.empresas.store'), {
         preserveScroll: true,
         onSuccess: () => {
-            createForm.reset('razon_social', 'cuit', 'cbu_fce', 'alias_bancario', 'condicion_iva_id', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'logo');
+            createForm.reset('razon_social', 'direccion', 'cuit', 'cbu_fce', 'alias_bancario', 'condicion_iva_id', 'numero_inscripcion_ingresos_brutos', 'fecha_inicio_actividades', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'logo');
             createLogoPreview.value = null;
         },
     });
@@ -73,6 +74,7 @@ const editing = ref(false);
 const editId = ref(null);
 const editForm = useForm({
     razon_social: '',
+    direccion: '',
     cuit: '',
     cbu_fce: '',
     alias_bancario: '',
@@ -106,6 +108,7 @@ const editLogoOriginal = ref(null);
 const openEdit = (e) => {
     editId.value = e.id;
     editForm.razon_social = e.razon_social;
+    editForm.direccion = e.direccion || '';
     editForm.cuit = e.cuit;
     editForm.cbu_fce = e.cbu_fce || '';
     editForm.alias_bancario = e.alias_bancario || '';
@@ -189,6 +192,11 @@ const confirmDelete = (e) => {
                         <InputLabel value="CUIT" />
                         <TextInput v-model="createForm.cuit" type="text" class="mt-1 block w-full" required />
                         <InputError class="mt-2" :message="createForm.errors.cuit" />
+                    </div>
+                    <div class="sm:col-span-3">
+                        <InputLabel value="Dirección" />
+                        <TextInput v-model="createForm.direccion" type="text" maxlength="255" class="mt-1 block w-full" placeholder="Domicilio de la empresa" />
+                        <InputError class="mt-2" :message="createForm.errors.direccion" />
                     </div>
                     <div>
                         <InputLabel value="CBU emisor FCE (22 dígitos)" />
@@ -391,6 +399,11 @@ const confirmDelete = (e) => {
                         <InputLabel value="CUIT" class="!text-xs" />
                         <TextInput v-model="editForm.cuit" type="text" class="mt-0.5 block w-full text-sm py-1" required />
                         <InputError class="mt-1 text-xs" :message="editForm.errors.cuit" />
+                    </div>
+                    <div class="sm:col-span-3">
+                        <InputLabel value="Dirección" class="!text-xs" />
+                        <TextInput v-model="editForm.direccion" type="text" maxlength="255" class="mt-0.5 block w-full text-sm py-1" placeholder="Domicilio de la empresa" />
+                        <InputError class="mt-1 text-xs" :message="editForm.errors.direccion" />
                     </div>
                     <div>
                         <InputLabel value="CBU emisor FCE (22 dígitos)" class="!text-xs" />

@@ -16,9 +16,21 @@ class VehiculoAdminController extends Controller
 {
     public function index(Request $request)
     {
+        $request->validate([
+            'empresa_id' => ['nullable', 'integer', 'exists:empresas,id'],
+            'patente' => ['nullable', 'string', 'max:20'],
+        ]);
+
         $empresaId = (int) ($request->query('empresa_id') ?: 0);
+        $patente = trim((string) $request->query('patente', ''));
 
         $query = Vehiculo::query()->with(['empresa:id,razon_social', 'tipoUnidad:id,nombre', 'controles'])->orderBy('empresa_id')->orderBy('patente');
+        if ($empresaId > 0) {
+            $query->where('empresa_id', $empresaId);
+        }
+        if ($patente !== '') {
+            $query->whereRaw('LOWER(patente) LIKE ?', ['%'.mb_strtolower($patente).'%']);
+        }
 
         $vehiculos = $query->get(['id', 'empresa_id', 'tipo_unidad_id', 'patente', 'marca', 'modelo', 'activo', 'titulo_archivo', 'rto_archivo', 'seguro_archivo', 'observaciones']);
 
@@ -29,7 +41,8 @@ class VehiculoAdminController extends Controller
 
         return Inertia::render('Admin/Vehiculos/Index', [
             'empresas' => Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social']),
-            'empresaId' => null,
+            'empresaId' => $empresaId > 0 ? $empresaId : null,
+            'patente' => $patente,
             'vehiculos' => $vehiculos,
             'tiposUnidad' => TipoUnidad::where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
             'alertasCount' => $alertasCount,

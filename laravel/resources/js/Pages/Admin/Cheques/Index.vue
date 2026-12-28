@@ -360,7 +360,7 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                         <template v-if="seccion.key === 'propio'">
                             <span class="text-[10px] font-medium text-gray-500 uppercase">Filtro</span>
                             <select v-model="filtrosPropios.estado" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5">
-                                <option value="">Estado</option>
+                                <option value="todos">Todos los estados</option>
                                 <option v-for="e in estadosPropio" :key="e" :value="e">{{ estadoLabel(e) }}</option>
                             </select>
                             <select v-model="filtrosPropios.tipo" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5">
@@ -374,7 +374,7 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
                         <template v-else>
                             <span class="text-[10px] font-medium text-gray-500 uppercase">Filtro</span>
                             <select v-model="filtrosTerceros.estado" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5">
-                                <option value="">Estado</option>
+                                <option value="todos">Todos los estados</option>
                                 <option v-for="e in estadosTercero" :key="e" :value="e">{{ estadoLabel(e) }}</option>
                             </select>
                             <select v-model="filtrosTerceros.tipo" class="border-gray-300 rounded-md shadow-sm text-[10px] py-0.5 px-1.5">
@@ -540,5 +540,4 @@ const formatImporte = (value) => Number(value || 0).toLocaleString('es-AR', {
         </div>
     </AppLayout>
 </template>
-
 

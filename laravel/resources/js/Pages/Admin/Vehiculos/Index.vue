@@ -14,6 +14,7 @@ import { ref } from 'vue';
 const props = defineProps({
     empresas: Array,
     empresaId: [Number, null],
+    patente: String,
     vehiculos: Array,
     tiposUnidad: Array,
     alertasCount: Number,
@@ -38,6 +39,24 @@ const submitCreate = () => {
         preserveScroll: true,
         onSuccess: () => createForm.reset('patente', 'marca', 'modelo', 'titulo_archivo', 'rto_archivo', 'seguro_archivo', 'observaciones', 'controles'),
     });
+};
+
+const filtroForm = useForm({
+    empresa_id: props.empresaId || '',
+    patente: props.patente || '',
+});
+
+const applyFilters = () => {
+    router.get(route('admin.vehiculos.index'), {
+        empresa_id: filtroForm.empresa_id || null,
+        patente: filtroForm.patente.trim() || null,
+    }, { preserveState: true, preserveScroll: true, replace: true });
+};
+
+const clearFilters = () => {
+    filtroForm.empresa_id = '';
+    filtroForm.patente = '';
+    applyFilters();
 };
 
 const editing = ref(false);
@@ -106,10 +125,6 @@ const quitarControl = (form, idx) => {
     form.controles.splice(idx, 1);
 };
 
-const changeEmpresa = (id) => {
-    router.get(route('admin.vehiculos.index'), { empresa_id: id || null }, { preserveState: true, preserveScroll: true, replace: true });
-};
-
 const formatFileSize = (bytes) => {
     if (!bytes) return '';
     if (bytes < 1024) return bytes + ' B';
@@ -162,130 +177,146 @@ const tiposControl = ['RTO', 'VTV', 'Matafuegos', 'Seguro', 'Carga térmica', 'L
             </div>
         </template>
 
-        <div class="max-w-7xl mx-auto py-4 sm:px-6 lg:px-8 space-y-3">
-            <div class="bg-white shadow sm:rounded-lg p-4">
-                <h3 class="text-base font-semibold text-gray-900">Nuevo vehiculo</h3>
+        <div class="mx-auto max-w-full px-2 py-2 sm:px-3 lg:px-4 space-y-2">
+            <div class="rounded-lg bg-white p-3 shadow sm:rounded-lg">
+                <h3 class="text-sm font-semibold text-gray-900">Nuevo vehículo</h3>
 
-                <form class="mt-4 grid grid-cols-1 sm:grid-cols-4 gap-4" @submit.prevent="submitCreate">
-                    <div>
-                        <InputLabel value="Empresa" />
-                        <select v-model="createForm.empresa_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500" required>
+                <form class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 xl:grid-cols-6" @submit.prevent="submitCreate">
+                    <div class="xl:col-span-2">
+                        <InputLabel value="Empresa" class="!text-xs" />
+                        <select v-model="createForm.empresa_id" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-sm py-1" required>
                             <option v-for="e in empresas" :key="e.id" :value="e.id">{{ e.razon_social }}</option>
                         </select>
                         <InputError class="mt-2" :message="createForm.errors.empresa_id" />
                     </div>
                     <div>
-                        <InputLabel value="Patente" />
-                        <TextInput v-model="createForm.patente" type="text" class="mt-1 block w-full" required />
-                        <InputError class="mt-2" :message="createForm.errors.patente" />
+                        <InputLabel value="Patente" class="!text-xs" />
+                        <TextInput v-model="createForm.patente" type="text" class="mt-0.5 block w-full text-sm py-1" required />
+                        <InputError class="mt-1" :message="createForm.errors.patente" />
                     </div>
                     <div>
-                        <InputLabel value="Marca" />
-                        <TextInput v-model="createForm.marca" type="text" class="mt-1 block w-full" />
-                        <InputError class="mt-2" :message="createForm.errors.marca" />
+                        <InputLabel value="Marca" class="!text-xs" />
+                        <TextInput v-model="createForm.marca" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                        <InputError class="mt-1" :message="createForm.errors.marca" />
                     </div>
                     <div>
-                        <InputLabel value="Modelo" />
-                        <TextInput v-model="createForm.modelo" type="text" class="mt-1 block w-full" />
-                        <InputError class="mt-2" :message="createForm.errors.modelo" />
+                        <InputLabel value="Modelo" class="!text-xs" />
+                        <TextInput v-model="createForm.modelo" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                        <InputError class="mt-1" :message="createForm.errors.modelo" />
                     </div>
                     <div>
-                        <InputLabel value="Tipo de unidad" />
-                        <select v-model="createForm.tipo_unidad_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        <InputLabel value="Tipo de unidad" class="!text-xs" />
+                        <select v-model="createForm.tipo_unidad_id" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-sm py-1">
                             <option value="">Seleccionar...</option>
                             <option v-for="t in tiposUnidad" :key="t.id" :value="t.id">{{ t.nombre }}</option>
                         </select>
-                        <InputError class="mt-2" :message="createForm.errors.tipo_unidad_id" />
+                        <InputError class="mt-1" :message="createForm.errors.tipo_unidad_id" />
                     </div>
 
                     <div>
-                        <InputLabel value="Titulo (PDF)" />
-                        <input type="file" accept=".pdf" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="createForm.titulo_archivo = $event.target.files[0] || null" />
-                        <InputError class="mt-2" :message="createForm.errors.titulo_archivo" />
+                        <InputLabel value="Título (PDF)" class="!text-xs" />
+                        <input type="file" accept=".pdf" class="mt-0.5 block w-full text-[11px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="createForm.titulo_archivo = $event.target.files[0] || null" />
+                        <InputError class="mt-1" :message="createForm.errors.titulo_archivo" />
                     </div>
                     <div>
-                        <InputLabel value="RTO / VTV (PDF)" />
-                        <input type="file" accept=".pdf" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="createForm.rto_archivo = $event.target.files[0] || null" />
-                        <InputError class="mt-2" :message="createForm.errors.rto_archivo" />
+                        <InputLabel value="RTO / VTV (PDF)" class="!text-xs" />
+                        <input type="file" accept=".pdf" class="mt-0.5 block w-full text-[11px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="createForm.rto_archivo = $event.target.files[0] || null" />
+                        <InputError class="mt-1" :message="createForm.errors.rto_archivo" />
                     </div>
                     <div>
-                        <InputLabel value="Seguro (PDF)" />
-                        <input type="file" accept=".pdf" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="createForm.seguro_archivo = $event.target.files[0] || null" />
-                        <InputError class="mt-2" :message="createForm.errors.seguro_archivo" />
+                        <InputLabel value="Seguro (PDF)" class="!text-xs" />
+                        <input type="file" accept=".pdf" class="mt-0.5 block w-full text-[11px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="createForm.seguro_archivo = $event.target.files[0] || null" />
+                        <InputError class="mt-1" :message="createForm.errors.seguro_archivo" />
                     </div>
-                    <div>
-                        <InputLabel value="Observaciones" />
-                        <textarea v-model="createForm.observaciones" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" rows="2"></textarea>
-                        <InputError class="mt-2" :message="createForm.errors.observaciones" />
+                    <div class="xl:col-span-3">
+                        <InputLabel value="Observaciones" class="!text-xs" />
+                        <textarea v-model="createForm.observaciones" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-xs py-1" rows="1"></textarea>
+                        <InputError class="mt-1" :message="createForm.errors.observaciones" />
                     </div>
 
-                    <div class="sm:col-span-4 flex items-center gap-2">
+                    <div class="flex items-center gap-2">
                         <Checkbox v-model:checked="createForm.activo" />
-                        <span class="text-sm text-gray-700">Activo</span>
+                        <span class="text-xs text-gray-700">Activo</span>
                     </div>
-                    <div class="sm:col-span-4 flex justify-end">
-                        <PrimaryButton :disabled="createForm.processing">Crear</PrimaryButton>
+                    <div class="flex items-center justify-end">
+                        <PrimaryButton class="!px-3 !py-1.5 !text-xs" :disabled="createForm.processing">Crear vehículo</PrimaryButton>
                     </div>
                 </form>
             </div>
 
-            <div class="bg-white shadow sm:rounded-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-200 flex items-center justify-between">
-                    <h3 class="text-base font-semibold text-gray-900">Vehiculos</h3>
-                    <span v-if="alertasCount > 0" class="text-xs text-red-600 font-medium">{{ alertasCount }} alerta{{ alertasCount > 1 ? 's' : '' }} de vencimiento proximo</span>
+            <div class="overflow-hidden rounded-lg bg-white shadow sm:rounded-lg">
+                <div class="flex flex-wrap items-end justify-between gap-2 border-b border-gray-200 p-2">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-900">Vehículos</h3>
+                        <span v-if="alertasCount > 0" class="text-[10px] font-medium text-red-600">{{ alertasCount }} alerta{{ alertasCount > 1 ? 's' : '' }} de vencimiento próximo</span>
+                    </div>
+                    <form class="flex flex-wrap items-end gap-2" @submit.prevent="applyFilters">
+                        <label class="block text-[10px] font-medium text-gray-600">Empresa
+                            <select v-model="filtroForm.empresa_id" class="mt-0.5 block min-w-40 rounded-md border-gray-300 py-1 text-xs">
+                                <option value="">Todas</option>
+                                <option v-for="e in empresas" :key="e.id" :value="e.id">{{ e.razon_social }}</option>
+                            </select>
+                        </label>
+                        <label class="block text-[10px] font-medium text-gray-600">Patente
+                            <input v-model="filtroForm.patente" type="search" class="mt-0.5 block w-32 rounded-md border-gray-300 py-1 text-xs" placeholder="Buscar patente" />
+                        </label>
+                        <PrimaryButton class="!px-3 !py-1.5 !text-xs">Filtrar</PrimaryButton>
+                        <SecondaryButton type="button" class="!px-2 !py-1.5 !text-xs" @click="clearFilters">Limpiar</SecondaryButton>
+                    </form>
                 </div>
 
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200">
+                    <table class="min-w-[900px] w-full divide-y divide-gray-200 text-xs leading-tight">
                         <thead class="bg-gray-50">
                             <tr>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Alertas</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Empresa</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Patente</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Tipo unidad</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Marca</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Modelo</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Documentos</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Controles</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Observaciones</th>
-                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Activo</th>
-                                <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Acciones</th>
+                                <th class="w-8 px-2 py-1 text-left font-medium uppercase text-gray-500">!</th>
+                                <th class="w-36 px-2 py-1 text-left font-medium uppercase text-gray-500">Empresa</th>
+                                <th class="w-44 px-2 py-1 text-left font-medium uppercase text-gray-500">Vehículo</th>
+                                <th class="w-28 px-2 py-1 text-left font-medium uppercase text-gray-500">Tipo unidad</th>
+                                <th class="w-32 px-2 py-1 text-left font-medium uppercase text-gray-500">Documentos</th>
+                                <th class="w-40 px-2 py-1 text-left font-medium uppercase text-gray-500">Controles</th>
+                                <th class="px-2 py-1 text-left font-medium uppercase text-gray-500">Observaciones</th>
+                                <th class="w-12 px-2 py-1 text-center font-medium uppercase text-gray-500">Activo</th>
+                                <th class="sticky right-0 z-10 w-20 bg-gray-50 px-2 py-1 text-right font-medium uppercase text-gray-500">Editar</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
                             <tr v-for="v in vehiculos" :key="v.id" :class="alertaVencida(v.controles) ? 'bg-red-50' : alertaProxima(v.controles) ? 'bg-yellow-50' : ''">
-                                <td class="px-4 py-2">
-                                    <span v-if="alertaVencida(v.controles)" class="inline-block w-2.5 h-2.5 rounded-full bg-red-500" title="Vencido"></span>
-                                    <span v-else-if="alertaProxima(v.controles)" class="inline-block w-2.5 h-2.5 rounded-full bg-yellow-500" title="Proximo a vencer"></span>
-                                    <span v-else class="inline-block w-2.5 h-2.5 rounded-full bg-green-400" title="Al dia"></span>
+                                <td class="px-2 py-1">
+                                    <span v-if="alertaVencida(v.controles)" class="inline-block size-2 rounded-full bg-red-500" title="Vencido"></span>
+                                    <span v-else-if="alertaProxima(v.controles)" class="inline-block size-2 rounded-full bg-yellow-500" title="Próximo a vencer"></span>
+                                    <span v-else class="inline-block size-2 rounded-full bg-green-400" title="Al día"></span>
                                 </td>
-                                <td class="px-4 py-2 text-sm text-gray-700 whitespace-nowrap">{{ v.empresa?.razon_social || '-' }}</td>
-                                <td class="px-4 py-2 text-sm font-mono text-gray-900 font-semibold">{{ v.patente }}</td>
-                                <td class="px-4 py-2 text-sm text-gray-700">{{ v.tipo_unidad?.nombre || '-' }}</td>
-                                <td class="px-4 py-2 text-sm text-gray-700">{{ v.marca || '-' }}</td>
-                                <td class="px-4 py-2 text-sm text-gray-700">{{ v.modelo || '-' }}</td>
-                                <td class="px-4 py-2 text-sm text-gray-700">
-                                    <div v-if="v.titulo_archivo" class="mb-1"><a :href="docUrl(v.titulo_archivo)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-xs">Titulo</a></div>
-                                    <div v-if="v.rto_archivo" class="mb-1"><a :href="docUrl(v.rto_archivo)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-xs">RTO/VTV</a></div>
-                                    <div v-if="v.seguro_archivo"><a :href="docUrl(v.seguro_archivo)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-xs">Seguro</a></div>
-                                    <span v-if="!v.titulo_archivo && !v.rto_archivo && !v.seguro_archivo" class="text-xs text-gray-400">-</span>
+                                <td class="px-2 py-1 text-gray-700">{{ v.empresa?.razon_social || '-' }}</td>
+                                <td class="px-2 py-1">
+                                    <div class="font-mono font-semibold text-gray-900">{{ v.patente }}</div>
+                                    <div class="truncate text-[10px] text-gray-500">{{ [v.marca, v.modelo].filter(Boolean).join(' · ') || 'Sin marca/modelo' }}</div>
                                 </td>
-                                <td class="px-4 py-2 text-sm text-gray-700">
+                                <td class="px-2 py-1 text-gray-700">{{ v.tipo_unidad?.nombre || '-' }}</td>
+                                <td class="px-2 py-1">
+                                    <div class="flex flex-wrap gap-x-2 gap-y-1">
+                                        <a v-if="v.titulo_archivo" :href="docUrl(v.titulo_archivo)" target="_blank" class="text-indigo-600 hover:text-indigo-800">Título</a>
+                                        <a v-if="v.rto_archivo" :href="docUrl(v.rto_archivo)" target="_blank" class="text-indigo-600 hover:text-indigo-800">RTO/VTV</a>
+                                        <a v-if="v.seguro_archivo" :href="docUrl(v.seguro_archivo)" target="_blank" class="text-indigo-600 hover:text-indigo-800">Seguro</a>
+                                        <span v-if="!v.titulo_archivo && !v.rto_archivo && !v.seguro_archivo" class="text-gray-400">-</span>
+                                    </div>
+                                </td>
+                                <td class="px-2 py-1 text-gray-700">
                                     <div v-if="v.controles?.length">
-                                        <div v-for="c in v.controles" :key="c.id" class="text-xs" :class="c.fecha_vencimiento && new Date(c.fecha_vencimiento) < new Date() ? 'text-red-600 font-medium' : c.fecha_vencimiento && new Date(c.fecha_vencimiento) <= new Date(Date.now() + 10*86400000) ? 'text-yellow-600' : 'text-gray-600'">
+                                        <div v-for="c in v.controles" :key="c.id" :class="c.fecha_vencimiento && new Date(c.fecha_vencimiento) < new Date() ? 'text-red-600 font-medium' : c.fecha_vencimiento && new Date(c.fecha_vencimiento) <= new Date(Date.now() + 10*86400000) ? 'text-yellow-600' : 'text-gray-600'">
                                             {{ c.tipo }}: {{ formatFecha(c.fecha_vencimiento) }}
                                         </div>
                                     </div>
-                                    <span v-else class="text-xs text-gray-400">-</span>
+                                    <span v-else class="text-gray-400">-</span>
                                 </td>
-                                <td class="px-4 py-2 text-sm text-gray-700 max-w-xs truncate">{{ v.observaciones || '-' }}</td>
-                                <td class="px-4 py-2 text-sm text-gray-700">{{ v.activo ? 'Si' : 'No' }}</td>
-                                <td class="px-4 py-2 text-right text-sm">
-                                    <SecondaryButton class="text-xs" @click.prevent="openEdit(v)">Editar</SecondaryButton>
+                                <td class="max-w-48 truncate px-2 py-1 text-gray-700" :title="v.observaciones || ''">{{ v.observaciones || '-' }}</td>
+                                <td class="px-2 py-1 text-center text-gray-700">{{ v.activo ? 'Sí' : 'No' }}</td>
+                                <td class="sticky right-0 z-10 bg-white px-2 py-1 text-right">
+                                    <SecondaryButton class="!px-2 !py-1 !text-[10px]" @click.prevent="openEdit(v)">Editar</SecondaryButton>
                                 </td>
                             </tr>
                             <tr v-if="!vehiculos.length">
-                                <td colspan="11" class="px-6 py-4 text-center text-sm text-gray-500">Sin vehiculos.</td>
+                                <td colspan="9" class="px-3 py-3 text-center text-xs text-gray-500">No se encontraron vehículos con esos filtros.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -293,78 +324,78 @@ const tiposControl = ['RTO', 'VTV', 'Matafuegos', 'Seguro', 'Carga térmica', 'L
             </div>
         </div>
 
-        <DialogModal :show="editing" @close="editing = false">
+        <DialogModal :show="editing" max-width="4xl" @close="editing = false">
             <template #title>Editar vehiculo</template>
             <template #content>
-                <form class="grid grid-cols-1 sm:grid-cols-2 gap-4" @submit.prevent="submitEdit">
-                    <div class="sm:col-span-2">
-                        <InputLabel value="Empresa" />
-                        <select v-model="editForm.empresa_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500" required>
+                <form class="grid grid-cols-1 gap-2 sm:grid-cols-3" @submit.prevent="submitEdit">
+                    <div class="sm:col-span-3">
+                        <InputLabel value="Empresa" class="!text-xs" />
+                        <select v-model="editForm.empresa_id" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-sm py-1" required>
                             <option v-for="e in empresas" :key="e.id" :value="e.id">{{ e.razon_social }}</option>
                         </select>
-                        <InputError class="mt-2" :message="editForm.errors.empresa_id" />
+                        <InputError class="mt-1" :message="editForm.errors.empresa_id" />
                     </div>
                     <div>
-                        <InputLabel value="Patente" />
-                        <TextInput v-model="editForm.patente" type="text" class="mt-1 block w-full" required />
-                        <InputError class="mt-2" :message="editForm.errors.patente" />
+                        <InputLabel value="Patente" class="!text-xs" />
+                        <TextInput v-model="editForm.patente" type="text" class="mt-0.5 block w-full text-sm py-1" required />
+                        <InputError class="mt-1" :message="editForm.errors.patente" />
                     </div>
                     <div>
-                        <InputLabel value="Marca" />
-                        <TextInput v-model="editForm.marca" type="text" class="mt-1 block w-full" />
-                        <InputError class="mt-2" :message="editForm.errors.marca" />
+                        <InputLabel value="Marca" class="!text-xs" />
+                        <TextInput v-model="editForm.marca" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                        <InputError class="mt-1" :message="editForm.errors.marca" />
                     </div>
                     <div>
-                        <InputLabel value="Modelo" />
-                        <TextInput v-model="editForm.modelo" type="text" class="mt-1 block w-full" />
-                        <InputError class="mt-2" :message="editForm.errors.modelo" />
+                        <InputLabel value="Modelo" class="!text-xs" />
+                        <TextInput v-model="editForm.modelo" type="text" class="mt-0.5 block w-full text-sm py-1" />
+                        <InputError class="mt-1" :message="editForm.errors.modelo" />
                     </div>
                     <div>
-                        <InputLabel value="Tipo de unidad" />
-                        <select v-model="editForm.tipo_unidad_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        <InputLabel value="Tipo de unidad" class="!text-xs" />
+                        <select v-model="editForm.tipo_unidad_id" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-sm py-1">
                             <option value="">Seleccionar...</option>
                             <option v-for="t in tiposUnidad" :key="t.id" :value="t.id">{{ t.nombre }}</option>
                         </select>
-                        <InputError class="mt-2" :message="editForm.errors.tipo_unidad_id" />
+                        <InputError class="mt-1" :message="editForm.errors.tipo_unidad_id" />
                     </div>
 
                     <div>
-                        <InputLabel value="Titulo (PDF)" />
-                        <div v-if="editExistingFiles.titulo" class="mb-1"><a :href="docUrl(editExistingFiles.titulo)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-xs">Ver actual</a></div>
-                        <input type="file" accept=".pdf" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="editForm.titulo_archivo = $event.target.files[0] || null" />
-                        <InputError class="mt-2" :message="editForm.errors.titulo_archivo" />
+                        <InputLabel value="Título (PDF)" class="!text-xs" />
+                        <div v-if="editExistingFiles.titulo" class="mb-1"><a :href="docUrl(editExistingFiles.titulo)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[10px]">Ver actual</a></div>
+                        <input type="file" accept=".pdf" class="mt-0.5 block w-full text-[10px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="editForm.titulo_archivo = $event.target.files[0] || null" />
+                        <InputError class="mt-1" :message="editForm.errors.titulo_archivo" />
                     </div>
                     <div>
-                        <InputLabel value="RTO / VTV (PDF)" />
-                        <div v-if="editExistingFiles.rto" class="mb-1"><a :href="docUrl(editExistingFiles.rto)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-xs">Ver actual</a></div>
-                        <input type="file" accept=".pdf" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="editForm.rto_archivo = $event.target.files[0] || null" />
-                        <InputError class="mt-2" :message="editForm.errors.rto_archivo" />
+                        <InputLabel value="RTO / VTV (PDF)" class="!text-xs" />
+                        <div v-if="editExistingFiles.rto" class="mb-1"><a :href="docUrl(editExistingFiles.rto)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[10px]">Ver actual</a></div>
+                        <input type="file" accept=".pdf" class="mt-0.5 block w-full text-[10px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="editForm.rto_archivo = $event.target.files[0] || null" />
+                        <InputError class="mt-1" :message="editForm.errors.rto_archivo" />
                     </div>
                     <div>
-                        <InputLabel value="Seguro (PDF)" />
-                        <div v-if="editExistingFiles.seguro" class="mb-1"><a :href="docUrl(editExistingFiles.seguro)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-xs">Ver actual</a></div>
-                        <input type="file" accept=".pdf" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="editForm.seguro_archivo = $event.target.files[0] || null" />
-                        <InputError class="mt-2" :message="editForm.errors.seguro_archivo" />
+                        <InputLabel value="Seguro (PDF)" class="!text-xs" />
+                        <div v-if="editExistingFiles.seguro" class="mb-1"><a :href="docUrl(editExistingFiles.seguro)" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[10px]">Ver actual</a></div>
+                        <input type="file" accept=".pdf" class="mt-0.5 block w-full text-[10px] text-gray-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" @change="editForm.seguro_archivo = $event.target.files[0] || null" />
+                        <InputError class="mt-1" :message="editForm.errors.seguro_archivo" />
                     </div>
 
-                    <div class="sm:col-span-2">
-                        <InputLabel value="Observaciones" />
-                        <textarea v-model="editForm.observaciones" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" rows="2"></textarea>
-                        <InputError class="mt-2" :message="editForm.errors.observaciones" />
+                    <div class="sm:col-span-3">
+                        <InputLabel value="Observaciones" class="!text-xs" />
+                        <textarea v-model="editForm.observaciones" class="mt-0.5 block w-full border-gray-300 rounded-md shadow-sm text-xs py-1" rows="1"></textarea>
+                        <InputError class="mt-1" :message="editForm.errors.observaciones" />
                     </div>
 
-                    <div class="sm:col-span-2 flex items-center gap-2">
+                    <div class="sm:col-span-3 flex items-center gap-2">
                         <Checkbox v-model:checked="editForm.activo" />
                         <span class="text-sm text-gray-700">Activo</span>
                     </div>
 
-                    <div class="sm:col-span-2 border-t border-gray-200 pt-4 mt-2">
-                        <div class="flex items-center justify-between mb-2">
-                            <h4 class="text-sm font-semibold text-gray-900">Controles / Verificaciones tecnicas</h4>
+                    <div class="sm:col-span-3 border-t border-gray-200 pt-2 mt-1">
+                        <div class="flex items-center justify-between mb-1">
+                            <h4 class="text-xs font-semibold text-gray-900">Controles / Verificaciones técnicas</h4>
                             <button type="button" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium" @click="agregarControl(editForm)">+ Agregar control</button>
                         </div>
-                        <div v-if="!editForm.controles.length" class="text-xs text-gray-400 py-2">Sin controles cargados.</div>
-                        <div v-for="(c, idx) in editForm.controles" :key="idx" class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-2 pb-2 border-b border-gray-100 last:border-b-0">
+                        <div v-if="!editForm.controles.length" class="py-1 text-[10px] text-gray-400">Sin controles cargados.</div>
+                        <div v-for="(c, idx) in editForm.controles" :key="idx" class="mb-1 grid grid-cols-1 gap-1 border-b border-gray-100 pb-1 last:border-b-0 sm:grid-cols-4">
                             <div>
                                 <select v-model="c.tipo" class="block w-full border-gray-300 rounded-md shadow-sm text-xs py-1">
                                     <option value="">Seleccionar...</option>

@@ -5,7 +5,7 @@ Nota: este documento define entidades y relaciones para migraciones Laravel.
 ## Core
 - empresas
   - id
-  - razon_social, cuit, condicion_iva
+  - razon_social, direccion, cuit, condicion_iva
   - arca_pv_default (ej 2)
   - arca_env (homologacion/produccion)
 

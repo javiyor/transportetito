@@ -14,6 +14,7 @@ class Empresa extends Model
 
     protected $fillable = [
         'razon_social',
+        'direccion',
         'cuit',
         'cbu_fce',
         'alias_bancario',

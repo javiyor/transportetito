@@ -705,6 +705,9 @@
             @endif
             @if(!$esGuiaPendiente)
                 <div class="contacto">{{ $empresa->razon_social }} - Tel: {{ $empresa->telefono ?? $empresa->whatsapp ?? '-' }}</div>
+                @if($empresa->direccion)
+                    <div class="line">Dirección: {{ $empresa->direccion }}</div>
+                @endif
             @endif
         </div>
 
@@ -908,6 +911,9 @@
                     </div>
                 @endif
                 <div class="empresa-nombre">{{ $empresa->razon_social }}</div>
+                @if($empresa->direccion)
+                    <div class="header-line"><span class="header-label">Dirección:</span> {{ $empresa->direccion }}</div>
+                @endif
                 @if($empresa->telefono)
                     <div class="header-line"><span class="header-label">Tel:</span> {{ $empresa->telefono }}</div>
                 @endif

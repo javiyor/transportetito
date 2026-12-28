@@ -29,6 +29,14 @@ class ChequeController extends Controller
             't_hasta' => ['nullable', 'date'],
         ]);
         $empresaId = (int) ($request->query('empresa_id') ?: ($request->user()->current_empresa_id ?: 0));
+        $estadoPropio = $request->query('p_estado', 'emitido');
+        if ($estadoPropio !== 'todos' && ! in_array($estadoPropio, Cheque::ESTADOS_PROPIO, true)) {
+            $estadoPropio = 'emitido';
+        }
+        $estadoTercero = $request->query('t_estado', 'en_cartera');
+        if ($estadoTercero !== 'todos' && ! in_array($estadoTercero, Cheque::ESTADOS_TERCERO, true)) {
+            $estadoTercero = 'en_cartera';
+        }
 
         $baseQuery = Cheque::query()->with(['recibo.cuenta.tercero', 'bancoDeposito', 'bancoPropio', 'movimientoBancario']);
 
@@ -36,9 +44,8 @@ class ChequeController extends Controller
             $baseQuery->where('empresa_id', $empresaId);
         }
 
-        $aplicarFiltros = function ($query, $prefijo, array $estadosPermitidos) use ($request) {
-            $estado = $request->query($prefijo.'_estado');
-            if ($estado && in_array($estado, $estadosPermitidos, true)) {
+        $aplicarFiltros = function ($query, $prefijo, string $estado) use ($request) {
+            if ($estado !== 'todos') {
                 $query->where('estado', $estado);
             }
             $tipo = $request->query($prefijo.'_tipo');
@@ -54,10 +61,10 @@ class ChequeController extends Controller
         };
 
         $queryPropios = (clone $baseQuery)->where('origen', 'propio');
-        $aplicarFiltros($queryPropios, 'p', Cheque::ESTADOS_PROPIO);
+        $aplicarFiltros($queryPropios, 'p', $estadoPropio);
 
         $queryTerceros = (clone $baseQuery)->where('origen', 'tercero');
-        $aplicarFiltros($queryTerceros, 't', Cheque::ESTADOS_TERCERO);
+        $aplicarFiltros($queryTerceros, 't', $estadoTercero);
 
         if ($request->query('export') === 'propios') {
             return $this->exportExcel($queryPropios, 'Cheques propios', 'cheques-propios');
@@ -87,13 +94,13 @@ class ChequeController extends Controller
             'empresaId' => $empresaId > 0 ? $empresaId : null,
             'filtros' => [
                 'propios' => [
-                    'estado' => in_array($request->query('p_estado'), Cheque::ESTADOS_PROPIO, true) ? $request->query('p_estado') : '',
+                    'estado' => $estadoPropio,
                     'tipo' => in_array($request->query('p_tipo'), Cheque::TIPOS, true) ? $request->query('p_tipo') : '',
                     'desde' => $request->query('p_desde') ?: '',
                     'hasta' => $request->query('p_hasta') ?: '',
                 ],
                 'terceros' => [
-                    'estado' => in_array($request->query('t_estado'), Cheque::ESTADOS_TERCERO, true) ? $request->query('t_estado') : '',
+                    'estado' => $estadoTercero,
                     'tipo' => in_array($request->query('t_tipo'), Cheque::TIPOS, true) ? $request->query('t_tipo') : '',
                     'desde' => $request->query('t_desde') ?: '',
                     'hasta' => $request->query('t_hasta') ?: '',

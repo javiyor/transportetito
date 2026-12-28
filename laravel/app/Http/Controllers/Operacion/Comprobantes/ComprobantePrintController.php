@@ -25,7 +25,7 @@ class ComprobantePrintController extends Controller
         }
 
         $comprobante->load([
-            'empresa:id,razon_social,cuit,condicion_iva,numero_inscripcion_ingresos_brutos,fecha_inicio_actividades,telefono,email,whatsapp,sitio_web,arca_pv_default,instagram_url,facebook_url',
+            'empresa:id,razon_social,direccion,cuit,condicion_iva,numero_inscripcion_ingresos_brutos,fecha_inicio_actividades,telefono,email,whatsapp,sitio_web,arca_pv_default,instagram_url,facebook_url',
             'deposito:id,nombre',
             'entregaCuenta.tercero:id,cuit,razon_social,domicilio_fiscal,condicion_iva,condicion_iva_id',
             'facturarCuenta.tercero:id,cuit,razon_social,domicilio_fiscal,condicion_iva,condicion_iva_id',
