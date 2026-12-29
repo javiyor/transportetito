@@ -28,7 +28,7 @@ class PreReciboPrintController extends Controller
         abort_unless($request->user()->hasRole('admin') || $access->puedeAcceder($request->user(), $sourceAccount) || $targetAccountExists, 404);
 
         $preRecibo->load([
-            'cuenta.tercero:id,razon_social,cuit',
+            'cuenta.tercero:id,razon_social,cuit,numero_cliente_global',
             'cuenta.zona:id,nombre',
             'hojaRuta.deposito:id,nombre',
             'items',

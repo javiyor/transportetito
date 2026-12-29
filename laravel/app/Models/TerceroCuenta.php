@@ -13,6 +13,15 @@ class TerceroCuenta extends Model
 {
     protected $table = 'tercero_cuentas';
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $cuenta): void {
+            if ($cuenta->tercero_id) {
+                Tercero::query()->find($cuenta->tercero_id)?->asegurarNumeroClienteGlobal();
+            }
+        });
+    }
+
     protected $fillable = [
         'empresa_id',
         'tercero_id',
@@ -48,6 +57,19 @@ class TerceroCuenta extends Model
         'enviar_comprobantes_por_email' => 'bool',
         'activo' => 'bool',
     ];
+
+    public function getNumeroClienteAttribute(mixed $value): ?int
+    {
+        $tercero = $this->relationLoaded('tercero') ? $this->getRelation('tercero') : $this->tercero;
+        if ($tercero && ! array_key_exists('numero_cliente_global', $tercero->getAttributes())) {
+            $tercero->setAttribute(
+                'numero_cliente_global',
+                Tercero::query()->whereKey($tercero->getKey())->value('numero_cliente_global'),
+            );
+        }
+
+        return $tercero?->numero_cliente_global ? (int) $tercero->numero_cliente_global : ($value !== null ? (int) $value : null);
+    }
 
     public function scopeOrderByNombreCliente(Builder $query): Builder
     {

@@ -21,7 +21,7 @@ class PreReciboExportController extends Controller
         $query = PreRecibo::query()
             ->where('empresa_id', $empresaId)
             ->where('estado', $estado)
-            ->with(['cuenta.tercero:id,razon_social,cuit', 'cuenta.zona:id,nombre', 'hojaRuta.deposito:id,nombre'])
+            ->with(['cuenta.tercero:id,razon_social,cuit,numero_cliente_global', 'cuenta.zona:id,nombre', 'hojaRuta.deposito:id,nombre'])
             ->orderByDesc('fecha')
             ->orderByDesc('id');
 

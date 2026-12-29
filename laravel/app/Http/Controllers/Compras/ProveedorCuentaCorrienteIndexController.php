@@ -18,7 +18,7 @@ class ProveedorCuentaCorrienteIndexController extends Controller
         $buscar = trim((string) ($request->query('buscar') ?: ''));
 
         $cuentas = TerceroCuenta::query()
-            ->with(['tercero:id,cuit,razon_social'])
+            ->with(['tercero:id,cuit,razon_social,numero_cliente_global'])
             ->where('empresa_id', $empresaId)
             ->whereHas('movimientosCtaCte', fn ($q) => $q->whereIn('tipo', ['factura_proveedor', 'pago_proveedor']))
             ->whereExists(function ($q) use ($empresaId) {

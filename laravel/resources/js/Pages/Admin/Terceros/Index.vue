@@ -51,17 +51,21 @@ const cargarLocalidades = async (provinciaId, target) => {
 
 const buscarTercero = async (cuit, formObj) => {
     if (!cuit) return;
-    const url = route('admin.terceros.lookup-cuit', { cuit });
+    const url = route('admin.terceros.lookup-cuit', { cuit, empresa_id: formObj.empresa_id || null });
     const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     const data = await res.json();
     if (data.found) {
         formObj.razon_social = data.tercero.razon_social || '';
         formObj.condicion_iva = data.tercero.condicion_iva || '';
         formObj.condicion_iva_id = data.tercero.condicion_iva_id || '';
+        if (data.tercero.numero_cliente_global) {
+            formObj.numero_cliente = Number(data.tercero.numero_cliente_global);
+        }
     }
 };
 
 const buscandoArca = ref(false);
+const verificandoCuit = ref(false);
 const buscarEnArca = async (cuit, formObj) => {
     if (!cuit) return;
     buscandoArca.value = true;
@@ -136,7 +140,7 @@ const empresaInicialId = props.empresaActualId || props.empresas?.[0]?.id || nul
 const form = useForm({
     empresa_id: empresaInicialId,
     zona_id: '',
-    numero_cliente: Number(props.proximosNumerosPorEmpresa?.[empresaInicialId] ?? props.proximoNumeroCliente ?? 1),
+    numero_cliente: Number(props.proximoNumeroClienteGlobal ?? props.proximoNumeroCliente ?? 1),
     cuit: props.cuitInicial || '',
     razon_social: '',
     condicion_iva: '',
@@ -158,6 +162,7 @@ const form = useForm({
     emails_hojas_ruta: '',
     emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
+    compartir_datos: false,
     es_cliente: props.tipoInicial === 'cliente' || !props.tipoInicial,
     es_proveedor: props.tipoInicial === 'proveedor',
     cuenta_contable_proveedor_id: '',
@@ -174,12 +179,6 @@ watch(() => form.razon_social, (razonSocial, anterior) => {
     }
 });
 
-watch(() => form.empresa_id, (empresaId) => {
-    if (empresaId) {
-        form.numero_cliente = Number(props.proximosNumerosPorEmpresa?.[empresaId] ?? 1);
-    }
-});
-
 watch(() => form.es_proveedor, (val) => {
     if (!val) form.cuenta_contable_proveedor_id = '';
 });
@@ -189,16 +188,52 @@ watch(() => editForm.es_proveedor, (val) => {
 });
 
 const submit = () => {
-    form.post(route('admin.terceros.store'), {
+    if (verificandoCuit.value || form.processing) return;
+    const guardar = () => form.post(route('admin.terceros.store'), {
         preserveScroll: true,
         onSuccess: (responsePage) => {
-            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id');
-            form.numero_cliente = Number(responsePage.props.proximosNumerosPorEmpresa?.[form.empresa_id]
+            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id', 'compartir_datos');
+            form.numero_cliente = Number(responsePage.props.proximoNumeroClienteGlobal
                 ?? responsePage.props.proximoNumeroCliente
                 ?? props.proximoNumeroCliente
                 ?? 1);
         },
     });
+
+    if (!form.cuit.trim()) {
+        form.compartir_datos = false;
+        guardar();
+        return;
+    }
+
+    verificandoCuit.value = true;
+    fetch(route('admin.terceros.lookup-cuit', { cuit: form.cuit, empresa_id: form.empresa_id || null }), {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+    })
+        .then(async (response) => {
+            if (!response.ok) throw new Error('No se pudo verificar el CUIT.');
+            return response.json();
+        })
+        .then((data) => {
+            if (data.found && data.puede_compartir_con_empresa_actual) {
+                if (data.tercero.numero_cliente_global) {
+                    form.numero_cliente = Number(data.tercero.numero_cliente_global);
+                }
+                const empresas = (data.empresas_anteriores || []).join(', ');
+                const compartir = window.confirm(`El CUIT ${form.cuit} ya está cargado${empresas ? ` en ${empresas}` : ' en otra empresa'}. ¿Querés compartir sus datos y crear una cuenta en la empresa actual?`);
+                if (!compartir) return;
+                form.compartir_datos = true;
+            } else {
+                form.compartir_datos = false;
+                if (data.found && data.tercero.numero_cliente_global) {
+                    form.numero_cliente = Number(data.tercero.numero_cliente_global);
+                }
+            }
+            guardar();
+        })
+        .catch((error) => window.alert(error.message || 'No se pudo verificar el CUIT.'))
+        .finally(() => { verificandoCuit.value = false; });
 };
 
 const editing = ref(false);
@@ -328,8 +363,9 @@ const localidadNombre = (c) => {
 
                 <form class="mt-3 grid grid-cols-1 sm:grid-cols-6 gap-3" @submit.prevent="submit">
                     <div>
-                        <InputLabel value="Numero de cliente" />
+                        <InputLabel value="N.º de cliente global (compartido)" />
                         <TextInput :value="form.numero_cliente" type="number" class="mt-1 block w-full bg-gray-100" readonly />
+                        <p class="mt-0.5 text-[10px] text-gray-500">Se mantiene igual en todas las empresas.</p>
                         <InputError class="mt-1" :message="form.errors.numero_cliente" />
                     </div>
 
@@ -476,7 +512,7 @@ const localidadNombre = (c) => {
                             <Checkbox v-model:checked="form.enviar_comprobantes_por_email" />
                             Enviar email
                         </label>
-                        <PrimaryButton class="ms-auto" :disabled="form.processing">Crear</PrimaryButton>
+                        <PrimaryButton class="ms-auto" :disabled="form.processing || verificandoCuit">{{ verificandoCuit ? 'Verificando CUIT...' : 'Crear' }}</PrimaryButton>
                     </div>
                 </form>
             </div>

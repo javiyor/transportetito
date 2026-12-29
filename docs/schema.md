@@ -8,6 +8,8 @@ Nota: este documento define entidades y relaciones para migraciones Laravel.
   - razon_social, direccion, cuit, condicion_iva
   - arca_pv_default (ej 2)
   - arca_env (homologacion/produccion)
+- terceros.numero_cliente_global (nullable, unique) — número único compartido por las cuentas del mismo tercero en todas las empresas; prioriza el número de la cuenta más antigua y asigna uno nuevo al resolver colisiones
+- tercero_cuentas.numero_cliente sigue siendo el consecutivo interno por empresa; la aplicación presenta `terceros.numero_cliente_global`
 
 - depositos
   - id, empresa_id

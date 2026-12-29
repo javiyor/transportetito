@@ -31,7 +31,7 @@ class CuentaCorrientePrintSelectedController extends Controller
         }
 
         $cuentas = TerceroCuenta::query()
-            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
+            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social,numero_cliente_global', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
             ->whereIn('empresa_id', $empresaIds)
             ->whereIn('id', $cuentaIds)
             ->when($user->hasRole('cobrador') && ! $user->hasRole('admin'), fn ($q) => $q->where(fn ($query) => $query

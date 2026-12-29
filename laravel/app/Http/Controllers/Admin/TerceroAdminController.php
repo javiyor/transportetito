@@ -34,7 +34,7 @@ class TerceroAdminController extends Controller
         $empresaFiltroId = (int) ($request->query('empresa_id') ?: 0);
 
         $query = TerceroCuenta::query()
-            ->with(['tercero:id,cuit,razon_social,condicion_iva,domicilio_fiscal', 'empresa:id,razon_social', 'provincia:id,nombre', 'localidadRel:id,nombre,provincia_id', 'cobradorUser:id,name', 'cobradores:id,name', 'cuentaContableProveedor:id,codigo,nombre'])
+            ->with(['tercero:id,cuit,numero_cliente_global,razon_social,condicion_iva,domicilio_fiscal', 'empresa:id,razon_social', 'provincia:id,nombre', 'localidadRel:id,nombre,provincia_id', 'cobradorUser:id,name', 'cobradores:id,name', 'cuentaContableProveedor:id,codigo,nombre'])
             ->leftJoin('tercero_empresa as te', function ($join) {
                 $join->on('te.tercero_cuenta_id', '=', 'tercero_cuentas.id')
                     ->on('te.empresa_id', '=', 'tercero_cuentas.empresa_id');
@@ -117,6 +117,7 @@ class TerceroAdminController extends Controller
             ->groupBy('empresa_id')
             ->pluck('proximo_numero', 'empresa_id');
         $proximoNumero = $proximosNumerosPorEmpresa->get($empresaActualId, 1);
+        $proximoNumeroClienteGlobal = ((int) Tercero::query()->max('numero_cliente_global')) + 1;
 
         return Inertia::render('Admin/Terceros/Index', [
             'empresas' => Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social']),
@@ -129,6 +130,7 @@ class TerceroAdminController extends Controller
             'provincias' => Provincia::query()->orderBy('nombre')->get(['id', 'nombre']),
             'tipoInicial' => $request->query('tipo') ?: null,
             'proximoNumeroCliente' => $proximoNumero,
+            'proximoNumeroClienteGlobal' => $proximoNumeroClienteGlobal,
             'cobradores' => User::query()->role('cobrador')->orderBy('name')->get(['id', 'name']),
             'cuentasContables' => \App\Models\CuentaContable::query()
                 ->where('activo', true)
@@ -169,6 +171,7 @@ class TerceroAdminController extends Controller
             'emails_hojas_ruta' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'enviar_comprobantes_por_email' => ['sometimes', 'boolean'],
+            'compartir_datos' => ['sometimes', 'boolean'],
             'cobrador_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'cobrador_user_ids' => ['sometimes', 'array'],
             'cobrador_user_ids.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
@@ -182,6 +185,23 @@ class TerceroAdminController extends Controller
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
         $emailLists = $this->normalizarEmailsDocumento($data);
+        $terceroExistente = Tercero::buscarPorCuit($cleanCuit);
+        if ($terceroExistente) {
+            $yaTieneCuentaEnEmpresa = TerceroCuenta::query()
+                ->where('tercero_id', $terceroExistente->id)
+                ->where('empresa_id', (int) $data['empresa_id'])
+                ->exists();
+            $tieneCuentaEnOtraEmpresa = TerceroCuenta::query()
+                ->where('tercero_id', $terceroExistente->id)
+                ->where('empresa_id', '!=', (int) $data['empresa_id'])
+                ->exists();
+
+            if ($tieneCuentaEnOtraEmpresa && ! $yaTieneCuentaEnEmpresa && ! ($data['compartir_datos'] ?? false)) {
+                return back()->withErrors([
+                    'cuit' => 'Este CUIT ya está cargado en otra empresa. Confirmá si querés compartir sus datos entre empresas.',
+                ])->withInput();
+            }
+        }
 
         $condicionIvaNombre = $data['condicion_iva'];
         if ($data['condicion_iva_id'] ?? null) {
@@ -194,7 +214,7 @@ class TerceroAdminController extends Controller
             ? (int) $data['cuenta_contable_proveedor_id']
             : null;
 
-        $tercero = Tercero::buscarPorCuit($cleanCuit) ?? Tercero::query()->firstOrCreate(
+        $tercero = $terceroExistente ?? Tercero::query()->firstOrCreate(
             ['cuit' => $cleanCuit],
             [
                 'razon_social' => $data['razon_social'],
@@ -202,6 +222,7 @@ class TerceroAdminController extends Controller
                 'condicion_iva_id' => $data['condicion_iva_id'] ?: null,
             ]
         );
+        $tercero->asegurarNumeroClienteGlobal();
 
         $razonSocialAnterior = $tercero->razon_social;
         $tercero->update([
@@ -227,22 +248,15 @@ class TerceroAdminController extends Controller
                 return $existente;
             }
 
-            $numeroOcupado = TerceroCuenta::query()
+            Empresa::query()->whereKey((int) $data['empresa_id'])->lockForUpdate()->firstOrFail();
+            $numeroLocal = ((int) TerceroCuenta::query()
                 ->where('empresa_id', (int) $data['empresa_id'])
-                ->where('numero_cliente', (int) $data['numero_cliente'])
-                ->lockForUpdate()
-                ->exists();
-
-            if ($numeroOcupado) {
-                throw ValidationException::withMessages([
-                    'numero_cliente' => 'Ese número de cliente ya está asignado a otro CUIT en esta empresa.',
-                ]);
-            }
+                ->max('numero_cliente')) + 1;
 
             return TerceroCuenta::query()->create([
                 'empresa_id' => (int) $data['empresa_id'],
                 'tercero_id' => $tercero->id,
-                'numero_cliente' => (int) $data['numero_cliente'],
+                'numero_cliente' => $numeroLocal,
                 'nombre_cuenta' => $data['nombre_cuenta'],
                 'direccion' => $data['direccion_entrega'] ?? null,
                 'direccion_entrega' => $data['direccion_entrega'] ?? null,
@@ -548,18 +562,40 @@ class TerceroAdminController extends Controller
     {
         $data = $request->validate([
             'cuit' => ['required', 'string', 'max:32'],
+            'empresa_id' => ['nullable', 'integer', 'exists:empresas,id'],
         ]);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
-        $tercero = Tercero::query()->where('cuit', $cleanCuit)->first();
+        $tercero = Tercero::buscarPorCuit($cleanCuit);
 
         if (! $tercero) {
             return response()->json(['found' => false]);
         }
 
+        $cuentas = TerceroCuenta::query()
+            ->with('empresa:id,razon_social')
+            ->where('tercero_id', $tercero->id)
+            ->orderBy('empresa_id')
+            ->get(['id', 'empresa_id', 'numero_cliente']);
+        $empresaActualId = (int) ($data['empresa_id'] ?? 0);
+        $yaTieneCuentaEnEmpresa = $empresaActualId > 0 && $cuentas->contains(fn (TerceroCuenta $cuenta) => (int) $cuenta->empresa_id === $empresaActualId);
+        $empresasOtras = $cuentas
+            ->where('empresa_id', '!=', $empresaActualId)
+            ->pluck('empresa.razon_social')
+            ->filter()
+            ->unique()
+            ->values();
+
         return response()->json([
             'found' => true,
-            'tercero' => $tercero->only(['id', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id']),
+            'tercero' => $tercero->only(['id', 'cuit', 'numero_cliente_global', 'razon_social', 'condicion_iva', 'condicion_iva_id']),
+            'cuentas' => $cuentas->map(fn (TerceroCuenta $cuenta) => [
+                'empresa_id' => (int) $cuenta->empresa_id,
+                'empresa' => $cuenta->empresa?->razon_social,
+                'numero_cliente' => $cuenta->numero_cliente,
+            ])->values(),
+            'puede_compartir_con_empresa_actual' => ! $yaTieneCuentaEnEmpresa && $empresasOtras->isNotEmpty(),
+            'empresas_anteriores' => $empresasOtras,
         ]);
     }
 

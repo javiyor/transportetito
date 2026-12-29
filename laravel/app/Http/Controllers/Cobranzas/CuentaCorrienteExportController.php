@@ -33,7 +33,7 @@ class CuentaCorrienteExportController extends Controller
         $search = trim((string) ($request->query('search') ?: ''));
 
         $cuentas = TerceroCuenta::query()
-            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
+            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social,numero_cliente_global', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
             ->when($verTodasEmpresas, fn ($q) => $q->whereIn('empresa_id', $empresaIds), fn ($q) => $q->where('empresa_id', $empresaId))
             ->whereHas('movimientosCtaCte');
 

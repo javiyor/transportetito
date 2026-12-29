@@ -11,13 +11,14 @@ use App\Models\TerceroCuenta;
 use App\Models\User;
 use App\Models\Zona;
 use App\Services\Cobranzas\SaldoNotasCreditoService;
+use App\Services\Cobranzas\SaldoClienteGlobalService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CuentaCorrienteIndexController extends Controller
 {
-    public function __invoke(Request $request, SaldoNotasCreditoService $saldoNotasCredito): Response
+    public function __invoke(Request $request, SaldoNotasCreditoService $saldoNotasCredito, SaldoClienteGlobalService $saldoClienteGlobal): Response
     {
         $empresaId = (int) $request->user()->current_empresa_id;
         $user = $request->user();
@@ -40,7 +41,7 @@ class CuentaCorrienteIndexController extends Controller
         $search = trim((string) ($request->query('search') ?: ''));
 
         $cuentas = TerceroCuenta::query()
-            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
+            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social,numero_cliente_global', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
             ->when($verTodasEmpresas, fn ($q) => $q->whereIn('empresa_id', $empresaIds), fn ($q) => $q->where('empresa_id', $empresaId))
             ->whereHas('movimientosCtaCte')
             ->whereExists(function ($q) {
@@ -93,6 +94,7 @@ class CuentaCorrienteIndexController extends Controller
             ->orderBy('tercero_cuentas.numero_cliente')
             ->get();
 
+        $saldosGlobales = $saldoClienteGlobal->calcularParaCuentas($cuentas, $user);
         $cuentaIds = $cuentas->pluck('id');
         $cuentasPorTercero = TerceroCuenta::query()
             ->whereIn('tercero_id', $cuentas->pluck('tercero_id')->filter()->unique())
@@ -178,7 +180,7 @@ class CuentaCorrienteIndexController extends Controller
             ->get()
             ->groupBy(fn ($a) => $a->recibo->tercero_cuenta_id);
 
-        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $comprobantesPorCuenta, $notasCreditoPorCuenta, $saldosComprobantes, $reciboAcuentaPorCuenta, $preRecibosPorCuenta) {
+        $rows = $cuentas->map(function (TerceroCuenta $cuenta) use ($movimientos, $cutoff, $comprobantesPorCuenta, $notasCreditoPorCuenta, $saldosComprobantes, $reciboAcuentaPorCuenta, $preRecibosPorCuenta, $saldosGlobales) {
             $items = $movimientos->get($cuenta->id, collect());
             $saldo = round((float) $items->sum('importe_signed'), 2);
             // vencido = suma de pendientes vencidos (factura/ND positivo, NC/pago_a_cuenta negativo)
@@ -227,6 +229,7 @@ class CuentaCorrienteIndexController extends Controller
                     'fecha' => $preRecibo->fecha?->format('Y-m-d'),
                 ])
                 ->values();
+            $saldoGlobal = $saldosGlobales[$cuenta->tercero_id] ?? ['total_por_moneda' => [], 'saldos_por_empresa' => []];
 
             return [
                 'id' => $cuenta->id,
@@ -240,6 +243,8 @@ class CuentaCorrienteIndexController extends Controller
                 'barrio' => $cuenta->barrio,
                 'cobrador' => $cuenta->cobradores->pluck('name')->implode(', ') ?: ($cuenta->cobradorUser?->name ?? ''),
                 'saldo' => $saldo,
+                'saldo_total_global' => $saldoGlobal['total_por_moneda'],
+                'saldos_por_empresa' => $saldoGlobal['saldos_por_empresa'],
                 'vencido_30' => $vencido30,
                 'resaltar' => $vencido30 > 0,
                 'docs_pendientes' => $docsPendientes,

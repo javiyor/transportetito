@@ -12,6 +12,7 @@ class Tercero extends Model
 
     protected $fillable = [
         'cuit',
+        'numero_cliente_global',
         'razon_social',
         'condicion_iva',
         'condicion_iva_id',
@@ -21,7 +22,28 @@ class Tercero extends Model
 
     protected $casts = [
         'domicilio_fiscal' => 'array',
+        'numero_cliente_global' => 'int',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $tercero): void {
+            if (! $tercero->numero_cliente_global) {
+                $tercero->numero_cliente_global = ((int) static::query()->max('numero_cliente_global')) + 1;
+            }
+        });
+    }
+
+    public function asegurarNumeroClienteGlobal(): int
+    {
+        if (! $this->numero_cliente_global) {
+            $this->forceFill([
+                'numero_cliente_global' => ((int) static::query()->max('numero_cliente_global')) + 1,
+            ])->save();
+        }
+
+        return (int) $this->numero_cliente_global;
+    }
 
     public function setCuitAttribute($value): void
     {

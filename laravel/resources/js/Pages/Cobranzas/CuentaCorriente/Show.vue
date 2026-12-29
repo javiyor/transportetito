@@ -40,6 +40,8 @@ const props = defineProps({
     cuenta: Object,
     movimientos: Array,
     comprobantes: Array,
+    saldoTotalGlobal: Array,
+    saldosPorEmpresa: Array,
     saldos: Object,
     bancos: Array,
     preRecibos: Array,
@@ -528,6 +530,27 @@ const formatNum = (n) => {
                 <div><div class="text-xs text-gray-500">Retenciones</div><div class="text-sm font-medium text-blue-700">{{ formatNum(saldos.retenciones) }}</div></div>
                 <div><div class="text-xs text-gray-500">Saldo a cancelar</div><div class="text-sm font-medium" :class="saldos.saldo_a_cancelar > 0 ? 'text-green-700' : 'text-gray-900'">{{ formatNum(saldos.saldo_a_cancelar) }}</div></div>
             </div>
+
+            <section v-if="saldosPorEmpresa?.length" class="rounded-lg border border-indigo-100 bg-white p-3 shadow-sm">
+                <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-indigo-100 pb-2">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-900">Saldo del cliente en todas las empresas</h3>
+                        <p class="text-[11px] text-gray-500">N.º de cliente global {{ cuenta.numero_cliente || '-' }} · importes separados por moneda</p>
+                    </div>
+                    <div class="flex flex-wrap gap-3 text-xs font-semibold text-indigo-800">
+                        <span v-for="total in saldoTotalGlobal || []" :key="total.moneda">Global {{ total.moneda }} {{ formatNum(total.saldo) }}</span>
+                    </div>
+                </div>
+                <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <div v-for="empresaSaldo in saldosPorEmpresa" :key="empresaSaldo.empresa_id" class="rounded-md border border-gray-200 bg-gray-50 p-2">
+                        <div class="text-xs font-semibold text-gray-800">{{ empresaSaldo.empresa }}</div>
+                        <div v-if="empresaSaldo.saldos?.length" class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                            <span v-for="saldo in empresaSaldo.saldos" :key="saldo.moneda" class="text-xs font-mono text-gray-700">{{ saldo.moneda }} {{ formatNum(saldo.saldo) }}</span>
+                        </div>
+                        <div v-else class="mt-1 text-[10px] text-gray-400">Sin movimientos en cuenta corriente</div>
+                    </div>
+                </div>
+            </section>
 
             <section v-if="preRecibos?.length" class="bg-white shadow sm:rounded-lg overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">

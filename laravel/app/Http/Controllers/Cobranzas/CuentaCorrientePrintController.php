@@ -24,7 +24,7 @@ class CuentaCorrientePrintController extends Controller
         $tipo = (string) $request->query('tipo', 'movimientos');
         abort_unless(in_array($tipo, ['pendientes', 'movimientos'], true), 404);
 
-        $cuenta->load(['tercero:id,cuit,razon_social']);
+        $cuenta->load(['tercero:id,cuit,razon_social,numero_cliente_global']);
 
         $movimientos = collect();
         $comprobantes = [];

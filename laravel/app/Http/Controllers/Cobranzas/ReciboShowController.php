@@ -18,7 +18,7 @@ class ReciboShowController extends Controller
         abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
 
         $recibo->load([
-            'cuenta.tercero:id,razon_social,cuit',
+            'cuenta.tercero:id,razon_social,cuit,numero_cliente_global',
             'items',
             'aplicaciones.comprobante:id,tipo,moneda,total,arca_punto_venta,arca_numero,numero_interno',
         ]);

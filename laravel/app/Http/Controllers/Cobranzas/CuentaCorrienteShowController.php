@@ -14,6 +14,7 @@ use App\Models\ReciboAplicacion;
 use App\Models\TerceroCuenta;
 use App\Services\Cobranzas\CuentaCorrienteAccess;
 use App\Services\Cobranzas\PreReciboConfirmer;
+use App\Services\Cobranzas\SaldoClienteGlobalService;
 use App\Services\Cobranzas\SaldoNotasCreditoService;
 use App\Services\Mail\CompanyEmailRecipients;
 use App\Services\Mail\MailDeliveryPreferences;
@@ -24,12 +25,14 @@ use Inertia\Response;
 
 class CuentaCorrienteShowController extends Controller
 {
-    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, SaldoNotasCreditoService $saldoNotasCredito, MailDeliveryPreferences $mailPreferences, CompanyEmailRecipients $emailRecipients, SafeInternalReturnUrl $returnUrl, PreReciboConfirmer $preReciboConfirmer): Response
+    public function __invoke(Request $request, TerceroCuenta $cuenta, CuentaCorrienteAccess $access, SaldoNotasCreditoService $saldoNotasCredito, SaldoClienteGlobalService $saldoClienteGlobal, MailDeliveryPreferences $mailPreferences, CompanyEmailRecipients $emailRecipients, SafeInternalReturnUrl $returnUrl, PreReciboConfirmer $preReciboConfirmer): Response
     {
         abort_unless($access->puedeAcceder($request->user(), $cuenta), 404);
         $empresaId = (int) $cuenta->empresa_id;
+        $saldosGlobales = $saldoClienteGlobal->calcularParaCuentas(collect([$cuenta]), $request->user())[$cuenta->tercero_id]
+            ?? ['total_por_moneda' => [], 'saldos_por_empresa' => []];
 
-        $cuenta->load(['empresa:id,razon_social,email,emails_recibos', 'tercero:id,cuit,razon_social', 'zona:id,nombre']);
+        $cuenta->load(['empresa:id,razon_social,email,emails_recibos', 'tercero:id,cuit,razon_social,numero_cliente_global', 'zona:id,nombre']);
 
         $preRecibos = PreRecibo::query()
             ->where('empresa_id', $empresaId)
@@ -277,6 +280,8 @@ class CuentaCorrienteShowController extends Controller
                 'retenciones' => $retencionesSum,
                 'saldo_a_cancelar' => round($saldoTotal - $retencionesSum, 2),
             ],
+            'saldoTotalGlobal' => $saldosGlobales['total_por_moneda'],
+            'saldosPorEmpresa' => $saldosGlobales['saldos_por_empresa'],
             'bancos' => Banco::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'es_propio']),
             'mailPreferences' => $mailPreferences->defaults(),
             'preRecibos' => $preRecibos,

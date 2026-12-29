@@ -18,7 +18,7 @@ class ReciboExportController extends Controller
 
         $query = Recibo::query()
             ->where('empresa_id', $empresaId)
-            ->with(['cuenta.tercero:id,razon_social,cuit', 'cuenta.zona:id,nombre'])
+            ->with(['cuenta.tercero:id,razon_social,cuit,numero_cliente_global', 'cuenta.zona:id,nombre'])
             ->orderByDesc('fecha')
             ->orderByDesc('id');
 

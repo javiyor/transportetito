@@ -114,6 +114,12 @@ const toggleExpand = (id) => {
 };
 
 const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
+const saldoGlobalLabel = (cuenta) => (cuenta.saldo_total_global || [])
+    .map((saldo) => `${saldo.moneda} ${formatNum(saldo.saldo)}`)
+    .join(' · ') || '-';
+const saldosPorEmpresaLabel = (cuenta) => (cuenta.saldos_por_empresa || [])
+    .map((empresa) => `${empresa.empresa}: ${(empresa.saldos || []).map((saldo) => `${saldo.moneda} ${formatNum(saldo.saldo)}`).join(', ') || '0'}`)
+    .join(' | ');
 </script>
 
 <template>
@@ -229,8 +235,13 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                         </div>
                         <div class="mt-1 grid grid-cols-2 gap-1 text-[11px] leading-none">
                             <div>
-                                <div class="text-[9px] uppercase tracking-wider text-gray-500">Saldo</div>
+                                <div class="text-[9px] uppercase tracking-wider text-gray-500">Saldo de {{ c.empresa || 'empresa' }}</div>
                                 <div class="font-mono font-medium text-gray-900">${{ formatNum(c.saldo) }}</div>
+                            </div>
+                            <div class="col-span-2 border-t border-gray-100 pt-1">
+                                <div class="text-[9px] uppercase tracking-wider text-gray-500">Saldo total global por moneda</div>
+                                <div class="font-mono font-medium text-indigo-800">{{ saldoGlobalLabel(c) }}</div>
+                                <div v-if="saldosPorEmpresaLabel(c)" class="mt-0.5 text-[9px] leading-tight text-gray-500">{{ saldosPorEmpresaLabel(c) }}</div>
                             </div>
                             <div>
                                 <div class="text-[9px] uppercase tracking-wider text-gray-500">Vencido +30</div>
@@ -295,7 +306,10 @@ const sumBy = (arr, key) => arr.reduce((a, c) => a + Number(c[key] || 0), 0);
                                     </td>
                                     <td class="px-1 py-1 text-[10px] text-gray-700 max-w-[90px] truncate">{{ c.localidad || 'Sin ciudad' }}</td>
                                     <td class="px-1 py-1 text-[10px] text-gray-700 max-w-[80px] truncate">{{ c.cobrador || '-' }}</td>
-                                    <td class="px-1 py-1 text-[10px] text-gray-700 font-mono text-right">${{ formatNum(c.saldo) }}</td>
+                                    <td class="px-1 py-1 text-[10px] text-right text-gray-700" :title="saldosPorEmpresaLabel(c)">
+                                        <div class="font-mono">{{ formatNum(c.saldo) }}</div>
+                                        <div class="mt-0.5 max-w-[130px] truncate font-mono text-[9px] text-indigo-700">Global: {{ saldoGlobalLabel(c) }}</div>
+                                    </td>
                                     <td class="px-1 py-1 text-[10px] font-mono font-medium text-right" :class="c.vencido_30 > 0 ? 'text-red-700' : 'text-gray-700'">
                                         <span v-if="c.vencido_30 > 0" class="inline-flex items-center rounded-full bg-red-100 px-1 py-0 text-[10px] font-medium text-red-800">${{ formatNum(c.vencido_30) }}</span>
                                         <span v-else>${{ formatNum(0) }}</span>

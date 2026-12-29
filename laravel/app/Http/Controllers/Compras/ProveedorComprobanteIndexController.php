@@ -243,7 +243,7 @@ class ProveedorComprobanteIndexController extends Controller
         $empresaId = (int) ($request->user()->current_empresa_id ?: 0);
 
         $proveedores = TerceroCuenta::query()
-            ->with('tercero:id,cuit,razon_social', 'cuentaContableProveedor:id,codigo,nombre')
+            ->with('tercero:id,cuit,razon_social,numero_cliente_global', 'cuentaContableProveedor:id,codigo,nombre')
             ->leftJoin('terceros', 'terceros.id', '=', 'tercero_cuentas.tercero_id')
             ->where('tercero_cuentas.empresa_id', $empresaId)
             ->whereExists(function ($q) use ($empresaId) {

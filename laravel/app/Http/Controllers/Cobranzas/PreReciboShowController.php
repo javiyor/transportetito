@@ -86,7 +86,7 @@ class PreReciboShowController extends Controller
             ->values();
 
         $preRecibo->load([
-            'cuenta.tercero:id,razon_social,cuit',
+            'cuenta.tercero:id,razon_social,cuit,numero_cliente_global',
             'empresa:id,razon_social',
             'recibo:id,pre_recibo_id,empresa_id,numero_interno,fecha,total,moneda',
             'hojaRuta.deposito:id,nombre',

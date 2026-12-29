@@ -8,7 +8,6 @@ use App\Models\Banco;
 use App\Models\Cheque;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
-use App\Models\Empresa;
 use App\Models\MovimientoBancario;
 use App\Models\Recibo;
 use App\Models\ReciboAplicacion;
@@ -40,7 +39,7 @@ class CuentaCorrienteReciboStoreController extends Controller
             'fecha' => ['required', 'date'],
             'moneda' => ['required', 'in:ARS,USD,EUR,BRL'],
             'comprobante_ids' => ['nullable', 'array'],
-            'comprobante_ids.*' => ['integer', 'exists:comprobantes,id'],
+            'comprobante_ids.*' => ['integer', 'distinct', 'exists:comprobantes,id'],
             'send_email' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.medio' => ['required', 'string', 'max:64', Rule::notIn(['cheque_propio'])],
@@ -108,14 +107,25 @@ class CuentaCorrienteReciboStoreController extends Controller
         }
 
         $empresa = $cuenta->empresa()->firstOrFail();
-        $empresaReciboIdTmp = $cuenta->empresa_id;
+        $empresaReciboId = (int) $cuenta->empresa_id;
+        $comprobantesSeleccionados = collect();
         if (! empty($data['comprobante_ids'])) {
-            $tmpComp = Comprobante::whereIn('id', $data['comprobante_ids'])->first(['empresa_id']);
-            if ($tmpComp) {
-                $empresaReciboIdTmp = $tmpComp->empresa_id;
+            $comprobantesSeleccionados = Comprobante::query()
+                ->whereIn('id', $data['comprobante_ids'])
+                ->get(['id', 'empresa_id', 'facturar_cuenta_id', 'total']);
+            if ($comprobantesSeleccionados->count() !== count($data['comprobante_ids'])) {
+                throw ValidationException::withMessages(['comprobante_ids' => 'No se encontraron todos los comprobantes seleccionados.']);
+            }
+            foreach ($comprobantesSeleccionados as $comprobante) {
+                if ((int) $comprobante->facturar_cuenta_id !== (int) $cuenta->id
+                    || (int) $comprobante->empresa_id !== $empresaReciboId) {
+                    throw ValidationException::withMessages([
+                        'comprobante_ids' => 'Cada recibo debe corresponder a facturas emitidas por una sola empresa. Abrí la cuenta de esa empresa para emitir su recibo.',
+                    ]);
+                }
             }
         }
-        $empresaCotizacion = $empresaReciboIdTmp !== $empresa->id ? (Empresa::find($empresaReciboIdTmp) ?: $empresa) : $empresa;
+        $empresaCotizacion = $empresa;
         $cotizacion = $tipoCambioResolver->resolver($empresaCotizacion, $data['moneda'], $data['fecha']);
 
         $total = collect($data['items'])->sum(fn ($i) => (float) $i['importe']);
@@ -127,7 +137,6 @@ class CuentaCorrienteReciboStoreController extends Controller
         }
         $totalAplicar = $total + $retencionesSum;
 
-        $empresaReciboId = $empresaReciboIdTmp;
         $empresaRecibo = $empresaCotizacion;
 
         $maxInterno = Recibo::query()->where('empresa_id', $empresaReciboId)->max('numero_interno') ?? 0;
@@ -216,13 +225,7 @@ class CuentaCorrienteReciboStoreController extends Controller
         $aplicadoTotal = 0;
 
         if (! empty($data['comprobante_ids'])) {
-            $comprobantes = Comprobante::query()->whereIn('id', $data['comprobante_ids'])->get();
-
-            foreach ($comprobantes as $comprobante) {
-                abort_unless((int) $comprobante->facturar_cuenta_id === $cuenta->id, 422, "Comprobante #{$comprobante->id} no pertenece a esta cuenta.");
-            }
-
-            foreach ($comprobantes as $comprobante) {
+            foreach ($comprobantesSeleccionados as $comprobante) {
                 $aplicar = min((float) $comprobante->total, $totalAplicar - $aplicadoTotal);
                 if ($aplicar <= 0) {
                     break;
