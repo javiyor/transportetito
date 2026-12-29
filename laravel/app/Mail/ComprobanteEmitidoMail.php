@@ -39,9 +39,10 @@ class ComprobanteEmitidoMail extends Mailable
             'comprobanteOrigen:id,tipo,arca_tipo_cbte,arca_numero,arca_cae,fecha_emision,moneda,total',
         ]);
 
-        $tipo = match ((string) $this->comprobante->tipo) {
-            'guia_envio' => 'Guia no fiscal',
-            'nota_credito_interna' => 'Nota de credito',
+        $tipo = match (true) {
+            (string) $this->comprobante->tipo === 'guia_envio' => 'Guía no fiscal',
+            str_starts_with((string) $this->comprobante->tipo, 'nota_credito') => 'Nota de crédito',
+            str_starts_with((string) $this->comprobante->tipo, 'nota_debito') => 'Nota de débito',
             default => 'Factura',
         };
         $numero = $this->comprobante->arca_numero
@@ -66,6 +67,7 @@ class ComprobanteEmitidoMail extends Mailable
             ->subject($tipo.' emitida '.$numero)
             ->view('emails.comprobantes.emitido', [
                 'numeroComprobante' => $numero,
+                'tipoComprobante' => $tipo,
             ])
             ->attachData($pdf, 'comprobante-'.$this->comprobante->id.'.pdf', [
                 'mime' => 'application/pdf',

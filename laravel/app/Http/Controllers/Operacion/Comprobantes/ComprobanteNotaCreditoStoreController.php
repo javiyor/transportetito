@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
 use App\Models\Empresa;
+use App\Services\Facturacion\ComprobanteMailer;
 use App\Services\Facturacion\NotaFiscalImportes;
 use App\Services\Moneda\TipoCambioResolver;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ class ComprobanteNotaCreditoStoreController extends Controller
         Comprobante $comprobante,
         TipoCambioResolver $tipoCambioResolver,
         NotaFiscalImportes $notaFiscalImportes,
+        ComprobanteMailer $mailer,
     ): RedirectResponse
     {
         abort_unless((int) $comprobante->empresa_id === (int) ($request->user()->current_empresa_id ?: 0), 404);
@@ -194,6 +196,8 @@ class ComprobanteNotaCreditoStoreController extends Controller
 
             return $nota;
         });
+
+        $mailer->programarEnvioPendienteCae($nota);
 
         return redirect()
             ->route('operacion.comprobantes.show', $nota)

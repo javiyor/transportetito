@@ -9,6 +9,7 @@ use App\Models\CtaCteMovimiento;
 use App\Models\Empresa;
 use App\Models\TerceroCuenta;
 use App\Services\Contabilidad\ContabilizadorService;
+use App\Services\Facturacion\ComprobanteMailer;
 use App\Services\Facturacion\NotaFiscalImportes;
 use App\Services\Moneda\TipoCambioResolver;
 use Illuminate\Http\RedirectResponse;
@@ -47,7 +48,7 @@ class ManualInvoiceStoreController extends Controller
         private ContabilizadorService $contabilizador
     ) {}
 
-    public function __invoke(Request $request, TipoCambioResolver $tipoCambioResolver): RedirectResponse
+    public function __invoke(Request $request, TipoCambioResolver $tipoCambioResolver, ComprobanteMailer $mailer): RedirectResponse
     {
         $empresaId = (int) $request->user()->current_empresa_id;
         abort_unless($empresaId, 403);
@@ -291,6 +292,14 @@ class ManualInvoiceStoreController extends Controller
                 'comprobante_id' => $comprobante->id,
                 'error' => $e->getMessage(),
             ]);
+        }
+
+        if ($esNotaCredito || $esNotaDebito) {
+            if ($comprobante->arca_cae) {
+                $mailer->enviarSiCorresponde($comprobante);
+            } elseif ($requiereAutorizacionArca) {
+                $mailer->programarEnvioPendienteCae($comprobante);
+            }
         }
 
         $mensaje = $requiereAutorizacionArca

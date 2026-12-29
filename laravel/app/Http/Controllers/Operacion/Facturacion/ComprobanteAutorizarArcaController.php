@@ -118,12 +118,16 @@ class ComprobanteAutorizarArcaController extends Controller
         $emailEnviado = false;
         $emailError = null;
         $detalleFacturacion = $comprobante->detalle_facturacion ?? [];
-        if (! empty($detalleFacturacion['envio_email_pendiente_cae']) && $comprobante->arca_cae) {
+        $esNotaCreditoDebito = str_starts_with((string) $comprobante->tipo, 'nota_credito')
+            || str_starts_with((string) $comprobante->tipo, 'nota_debito');
+        if ((! empty($detalleFacturacion['envio_email_pendiente_cae']) || $esNotaCreditoDebito) && $comprobante->arca_cae) {
             $comprobante->load('facturarCuenta');
             $emails = $mailer->recipientsFor($comprobante, 'facturas', $comprobante->facturarCuenta?->emailAddressesFor('facturas') ?? []);
 
             if ($emails === []) {
-                $emailError = 'Comprobante autorizado, pero no hay destinatarios de email configurados.';
+                if (! empty($detalleFacturacion['envio_email_pendiente_cae'])) {
+                    $emailError = 'Comprobante autorizado, pero no hay destinatarios de email configurados.';
+                }
             } elseif (! $mailer->automaticSendEnabled()) {
                 unset($detalleFacturacion['envio_email_pendiente_cae']);
                 $comprobante->forceFill(['detalle_facturacion' => $detalleFacturacion])->save();

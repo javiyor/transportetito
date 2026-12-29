@@ -99,6 +99,11 @@ class Comprobante extends Model
         return $this->hasMany(self::class, 'comprobante_origen_id');
     }
 
+    public function aplicacionesNotaCredito(): HasMany
+    {
+        return $this->hasMany(NotaCreditoAplicacion::class, 'factura_id');
+    }
+
     public function hojaRutaItems(): HasMany
     {
         return $this->hasMany(HojaRutaItem::class);

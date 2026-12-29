@@ -79,6 +79,11 @@ class FacturasListController extends Controller
             ->whereDoesntHave('notasCredito', fn ($q) => $q
                 ->where('tipo', 'like', 'nota_credito%')
                 ->where('estado', '!=', 'anulada'))
+            ->whereDoesntHave('aplicacionesNotaCredito', fn ($q) => $q
+                ->where('importe', '>', 0.01)
+                ->whereHas('notaCredito', fn ($nota) => $nota
+                    ->where('tipo', 'like', 'nota_credito%')
+                    ->where('estado', '!=', 'anulada')))
             ->whereDoesntHave('hojaRutaItems', fn ($q) => $q->whereIn('estado_entrega', ['entregado', 'entregado_con_diferencia']));
 
         if ($empresaFiltro > 0) {

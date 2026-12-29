@@ -3,7 +3,7 @@
 <p>Se emitió el comprobante <strong>{{ $numeroComprobante }}</strong>.</p>
 
 <ul>
-    <li>Tipo: {{ $comprobante->tipo === 'guia_envio' ? 'Guia no fiscal' : 'Factura' }}</li>
+    <li>Tipo: {{ $tipoComprobante }}</li>
     <li>Fecha: {{ optional($comprobante->fecha_emision)->format('Y-m-d') }}</li>
     <li>Total: {{ $comprobante->moneda }} {{ number_format((float) $comprobante->total, 2, ',', '.') }}</li>
 </ul>

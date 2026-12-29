@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Comprobante;
 use App\Models\CtaCteMovimiento;
+use App\Services\Facturacion\ComprobanteMailer;
 use App\Services\Facturacion\NotaFiscalImportes;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 class ComprobanteNotaDebitoStoreController extends Controller
 {
-    public function __invoke(Request $request, Comprobante $comprobante, NotaFiscalImportes $notaFiscalImportes): RedirectResponse
+    public function __invoke(Request $request, Comprobante $comprobante, NotaFiscalImportes $notaFiscalImportes, ComprobanteMailer $mailer): RedirectResponse
     {
         abort_unless((int) $comprobante->empresa_id === (int) ($request->user()->current_empresa_id ?: 0), 404);
 
@@ -89,6 +90,8 @@ class ComprobanteNotaDebitoStoreController extends Controller
 
             return $nota;
         });
+
+        $mailer->programarEnvioPendienteCae($nota);
 
         return redirect()->route('operacion.comprobantes.show', $nota)->with('success', 'Nota de debito fiscal generada.');
     }

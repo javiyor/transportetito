@@ -31,17 +31,43 @@ class ComprobanteMailer
 
         $comprobante->loadMissing(['facturarCuenta', 'empresa']);
         $cuenta = $comprobante->facturarCuenta;
+        $esNotaCreditoDebito = str_starts_with((string) $comprobante->tipo, 'nota_credito')
+            || str_starts_with((string) $comprobante->tipo, 'nota_debito');
+        $emailCuenta = $cuenta?->emailAddressesFor('facturas') ?? [];
         $configuredRecipients = $comprobante->empresa
             ? $this->emailRecipients->configured($comprobante->empresa, 'facturas')
             : [];
-        if ($configuredRecipients === [] && (! $cuenta?->enviar_comprobantes_por_email || $cuenta?->emailAddressesFor('facturas') === [])) {
+        if ($configuredRecipients === [] && ($emailCuenta === [] || (! $esNotaCreditoDebito && ! $cuenta?->enviar_comprobantes_por_email))) {
             return;
         }
 
         $this->enviarAutomaticamenteA(
             $comprobante,
-            $this->recipientsFor($comprobante, 'facturas', $cuenta?->emailAddressesFor('facturas') ?? []),
+            $this->recipientsFor($comprobante, 'facturas', $emailCuenta),
         );
+    }
+
+    public function programarEnvioPendienteCae(Comprobante $comprobante): bool
+    {
+        if (! $this->automaticSendEnabled()) {
+            return false;
+        }
+
+        $comprobante->loadMissing('facturarCuenta');
+        $emails = $this->recipientsFor(
+            $comprobante,
+            'facturas',
+            $comprobante->facturarCuenta?->emailAddressesFor('facturas') ?? [],
+        );
+        if ($emails === []) {
+            return false;
+        }
+
+        $detalle = (array) ($comprobante->detalle_facturacion ?? []);
+        $detalle['envio_email_pendiente_cae'] = true;
+        $comprobante->forceFill(['detalle_facturacion' => $detalle])->save();
+
+        return true;
     }
 
     public function automaticSendEnabled(): bool
