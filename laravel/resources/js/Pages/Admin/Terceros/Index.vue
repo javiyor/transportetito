@@ -158,8 +158,6 @@ const form = useForm({
     emails_hojas_ruta: '',
     emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
-    cobrador_user_id: '',
-    cobrador_user_ids: [],
     es_cliente: props.tipoInicial === 'cliente' || !props.tipoInicial,
     es_proveedor: props.tipoInicial === 'proveedor',
     cuenta_contable_proveedor_id: '',
@@ -194,7 +192,7 @@ const submit = () => {
     form.post(route('admin.terceros.store'), {
         preserveScroll: true,
         onSuccess: (responsePage) => {
-            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cobrador_user_id', 'cobrador_user_ids', 'cuenta_contable_proveedor_id');
+            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id');
             form.numero_cliente = Number(responsePage.props.proximosNumerosPorEmpresa?.[form.empresa_id]
                 ?? responsePage.props.proximoNumeroCliente
                 ?? props.proximoNumeroCliente
@@ -229,16 +227,10 @@ const editForm = useForm({
     emails_hojas_ruta: '',
     emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
-    cobrador_user_id: '',
-    cobrador_user_ids: [],
     es_cliente: false,
     es_proveedor: false,
     cuenta_contable_proveedor_id: '',
 });
-
-watch(() => editForm.cobrador_user_ids, (cobradorIds) => {
-    editForm.cobrador_user_id = cobradorIds?.[0] || '';
-}, { deep: true });
 
 const openEdit = (c) => {
     editId.value = c.id;
@@ -265,11 +257,6 @@ const openEdit = (c) => {
     editForm.emails_hojas_ruta = c.emails_hojas_ruta || '';
     editForm.emails_pre_recibos = c.emails_pre_recibos || '';
     editForm.enviar_comprobantes_por_email = !!c.enviar_comprobantes_por_email;
-    editForm.cobrador_user_ids = (c.cobradores || []).map((cobrador) => Number(cobrador.id));
-    if (!editForm.cobrador_user_ids.length && c.cobrador_user_id) {
-        editForm.cobrador_user_ids = [Number(c.cobrador_user_id)];
-    }
-    editForm.cobrador_user_id = editForm.cobrador_user_ids[0] || '';
     editForm.es_cliente = !!c.es_cliente;
     editForm.es_proveedor = !!c.es_proveedor;
     editForm.cuenta_contable_proveedor_id = c.cuenta_contable_proveedor_id || '';
@@ -465,15 +452,6 @@ const localidadNombre = (c) => {
                             <InputError class="mt-1" :message="form.errors.emails_pre_recibos" />
                         </div>
                         <p class="sm:col-span-2 text-xs text-gray-500">Cada dirección se usa solo para su tipo de envío. Podés indicar varios emails por tipo, separados por coma o punto y coma. Si un campo queda vacío, se usa el email general.</p>
-                    </div>
-
-                    <div v-if="cobradores?.length" class="sm:col-span-2">
-                        <InputLabel value="Cobradores asignados (podés elegir varios)" />
-                        <select v-model="form.cobrador_user_ids" multiple size="3" class="mt-1 block w-full rounded-md border-gray-300 text-sm" aria-label="Seleccionar uno o más cobradores">
-                            <option v-for="c in cobradores" :key="c.id" :value="c.id">{{ c.name }}</option>
-                        </select>
-                        <p class="mt-0.5 text-[10px] text-gray-500">Ctrl (Windows) o ⌘ (Mac) + clic para elegir varios.</p>
-                        <InputError class="mt-1" :message="form.errors.cobrador_user_ids" />
                     </div>
 
                     <div v-if="form.es_proveedor" class="sm:col-span-3">
@@ -812,14 +790,6 @@ const localidadNombre = (c) => {
                                 <InputError class="mt-1" :message="editForm.errors.emails_pre_recibos" />
                             </div>
                             <p class="sm:col-span-2 text-xs text-gray-500">Cada dirección se usa solo para su tipo de envío. Podés indicar varios emails por tipo, separados por coma o punto y coma. Si un campo queda vacío, se usa el email general.</p>
-                        </div>
-                        <div v-if="cobradores?.length" class="sm:col-span-2">
-                            <InputLabel value="Cobradores asignados (podés elegir varios)" />
-                            <select v-model="editForm.cobrador_user_ids" multiple size="3" class="mt-1 block w-full rounded-md border-gray-300 text-sm" aria-label="Seleccionar uno o más cobradores">
-                                <option v-for="c in cobradores" :key="c.id" :value="c.id">{{ c.name }}</option>
-                            </select>
-                            <p class="mt-0.5 text-[10px] text-gray-500">Ctrl (Windows) o ⌘ (Mac) + clic para elegir varios.</p>
-                            <InputError class="mt-1" :message="editForm.errors.cobrador_user_ids" />
                         </div>
                         <div v-if="editForm.es_proveedor" class="sm:col-span-2">
                             <InputLabel value="Cuenta contable por defecto (compras)" />
