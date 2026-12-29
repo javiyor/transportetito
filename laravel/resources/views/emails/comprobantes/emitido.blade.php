@@ -14,4 +14,6 @@
 
 <p>Se adjunta el comprobante en formato PDF.</p>
 
+<p>Por favor, <strong>NO RESPONDER a este mail</strong>.</p>
+
 <p>Transporte Tito</p>

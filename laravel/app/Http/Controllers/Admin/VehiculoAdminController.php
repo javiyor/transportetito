@@ -24,7 +24,12 @@ class VehiculoAdminController extends Controller
         $empresaId = (int) ($request->query('empresa_id') ?: 0);
         $patente = trim((string) $request->query('patente', ''));
 
-        $query = Vehiculo::query()->with(['empresa:id,razon_social', 'tipoUnidad:id,nombre', 'controles'])->orderBy('empresa_id')->orderBy('patente');
+        $query = Vehiculo::query()
+            ->select('vehiculos.*')
+            ->with(['empresa:id,razon_social', 'tipoUnidad:id,nombre', 'controles'])
+            ->withCount('hojasRuta')
+            ->orderBy('empresa_id')
+            ->orderBy('patente');
         if ($empresaId > 0) {
             $query->where('empresa_id', $empresaId);
         }
@@ -32,7 +37,7 @@ class VehiculoAdminController extends Controller
             $query->whereRaw('LOWER(patente) LIKE ?', ['%'.mb_strtolower($patente).'%']);
         }
 
-        $vehiculos = $query->get(['id', 'empresa_id', 'tipo_unidad_id', 'patente', 'marca', 'modelo', 'activo', 'titulo_archivo', 'rto_archivo', 'seguro_archivo', 'observaciones']);
+        $vehiculos = $query->get();
 
         $alertasCount = VehiculoControl::query()
             ->whereHas('vehiculo', fn($q) => $q)
@@ -68,9 +73,13 @@ class VehiculoAdminController extends Controller
             'controles.*.observacion' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $exists = Vehiculo::query()->where('empresa_id', $data['empresa_id'])->where('patente', $data['patente'])->exists();
+        $data['patente'] = $this->normalizarPatente($data['patente']);
+        if ($data['patente'] === '') {
+            return back()->withErrors(['patente' => 'Ingresá una patente válida.']);
+        }
+        $exists = $this->patenteYaExiste($data['patente']);
         if ($exists) {
-            return back()->withErrors(['patente' => 'Ya existe un vehiculo con esa patente en esta empresa.']);
+            return back()->withErrors(['patente' => 'Ya existe un vehículo con esa patente. Las patentes son únicas entre todas las empresas.']);
         }
 
         $data['titulo_archivo'] = $request->hasFile('titulo_archivo') ? $request->file('titulo_archivo')->store('vehiculos', 'public') : null;
@@ -108,18 +117,18 @@ class VehiculoAdminController extends Controller
             'controles.*.observacion' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $exists = Vehiculo::query()
-            ->where('empresa_id', $data['empresa_id'])
-            ->where('patente', $data['patente'])
-            ->whereKeyNot($vehiculo->id)
-            ->exists();
+        $data['patente'] = $this->normalizarPatente($data['patente']);
+        if ($data['patente'] === '') {
+            return back()->withErrors(['patente' => 'Ingresá una patente válida.']);
+        }
+        $exists = $this->patenteYaExiste($data['patente'], $vehiculo->id);
         if ($exists) {
-            return back()->withErrors(['patente' => 'Ya existe otro vehiculo con esa patente en esta empresa.']);
+            return back()->withErrors(['patente' => 'Ya existe un vehículo con esa patente. Las patentes son únicas entre todas las empresas.']);
         }
 
         if ($request->hasFile('titulo_archivo')) {
             if ($vehiculo->titulo_archivo) {
-                Storage::disk('public')->delete('vehiculos/'.$vehiculo->titulo_archivo);
+                Storage::disk('public')->delete($this->rutaArchivo($vehiculo->titulo_archivo));
             }
             $data['titulo_archivo'] = $request->file('titulo_archivo')->store('vehiculos', 'public');
         } else {
@@ -128,7 +137,7 @@ class VehiculoAdminController extends Controller
 
         if ($request->hasFile('rto_archivo')) {
             if ($vehiculo->rto_archivo) {
-                Storage::disk('public')->delete('vehiculos/'.$vehiculo->rto_archivo);
+                Storage::disk('public')->delete($this->rutaArchivo($vehiculo->rto_archivo));
             }
             $data['rto_archivo'] = $request->file('rto_archivo')->store('vehiculos', 'public');
         } else {
@@ -137,7 +146,7 @@ class VehiculoAdminController extends Controller
 
         if ($request->hasFile('seguro_archivo')) {
             if ($vehiculo->seguro_archivo) {
-                Storage::disk('public')->delete('vehiculos/'.$vehiculo->seguro_archivo);
+                Storage::disk('public')->delete($this->rutaArchivo($vehiculo->seguro_archivo));
             }
             $data['seguro_archivo'] = $request->file('seguro_archivo')->store('vehiculos', 'public');
         } else {
@@ -159,8 +168,43 @@ class VehiculoAdminController extends Controller
 
     public function destroy(Vehiculo $vehiculo): RedirectResponse
     {
+        $movimientos = $vehiculo->hojasRuta()->count();
+        if ($movimientos > 0) {
+            return back()->with('flash.error', "No se puede eliminar este vehículo: tiene {$movimientos} movimiento(s) en hojas de ruta. Inactivá el vehículo para quitarlo de las selecciones operativas.");
+        }
+
         $vehiculo->controles()->delete();
+        foreach ([$vehiculo->titulo_archivo, $vehiculo->rto_archivo, $vehiculo->seguro_archivo] as $archivo) {
+            if ($archivo) {
+                Storage::disk('public')->delete($this->rutaArchivo($archivo));
+            }
+        }
         $vehiculo->delete();
-        return back()->with('success', 'Vehículo eliminado.');
+        return back()->with('flash.success', 'Vehículo eliminado.');
+    }
+
+    public function inactivar(Vehiculo $vehiculo): RedirectResponse
+    {
+        $vehiculo->update(['activo' => false]);
+
+        return back()->with('flash.success', 'Vehículo inactivado y quitado de las selecciones operativas.');
+    }
+
+    private function normalizarPatente(string $patente): string
+    {
+        return strtoupper(preg_replace('/[\s-]+/u', '', trim($patente)) ?? trim($patente));
+    }
+
+    private function patenteYaExiste(string $patente, ?int $exceptId = null): bool
+    {
+        return Vehiculo::query()
+            ->whereRaw("UPPER(REPLACE(REPLACE(TRIM(patente), ' ', ''), '-', '')) = ?", [$patente])
+            ->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId))
+            ->exists();
+    }
+
+    private function rutaArchivo(string $archivo): string
+    {
+        return str_starts_with($archivo, 'vehiculos/') ? $archivo : 'vehiculos/'.$archivo;
     }
 }

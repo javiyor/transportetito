@@ -57,4 +57,5 @@
     <p>No hay documentos pendientes de pago.</p>
 @endif
 
+<p style="margin:7px 0 0;font-family:Arial,sans-serif;font-size:10px;line-height:1.2;">Por favor, <strong>NO RESPONDER a este mail</strong>.</p>
 <p style="margin:7px 0 0;font-family:Arial,sans-serif;font-size:10px;line-height:1.2;">Saludos,<br>{{ $empresaNombre }}</p>

@@ -17,4 +17,6 @@
     <p><a href="{{ $url }}">{{ $url }}</a></p>
 @endif
 
+<p>Por favor, <strong>NO RESPONDER a este mail</strong>.</p>
+
 <p>Transporte Tito</p>

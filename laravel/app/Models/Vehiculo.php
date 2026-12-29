@@ -29,17 +29,17 @@ class Vehiculo extends Model
 
     public function getTituloUrlAttribute(): ?string
     {
-        return $this->titulo_archivo ? asset('storage/vehiculos/'.$this->titulo_archivo) : null;
+        return $this->titulo_archivo ? $this->archivoUrl($this->titulo_archivo) : null;
     }
 
     public function getRtoUrlAttribute(): ?string
     {
-        return $this->rto_archivo ? asset('storage/vehiculos/'.$this->rto_archivo) : null;
+        return $this->rto_archivo ? $this->archivoUrl($this->rto_archivo) : null;
     }
 
     public function getSeguroUrlAttribute(): ?string
     {
-        return $this->seguro_archivo ? asset('storage/vehiculos/'.$this->seguro_archivo) : null;
+        return $this->seguro_archivo ? $this->archivoUrl($this->seguro_archivo) : null;
     }
 
     public function empresa(): BelongsTo
@@ -55,5 +55,17 @@ class Vehiculo extends Model
     public function controles(): HasMany
     {
         return $this->hasMany(VehiculoControl::class);
+    }
+
+    public function hojasRuta(): HasMany
+    {
+        return $this->hasMany(HojaRuta::class, 'vehiculo_id');
+    }
+
+    private function archivoUrl(string $archivo): string
+    {
+        $path = str_starts_with($archivo, 'vehiculos/') ? $archivo : 'vehiculos/'.$archivo;
+
+        return asset('storage/'.$path);
     }
 }

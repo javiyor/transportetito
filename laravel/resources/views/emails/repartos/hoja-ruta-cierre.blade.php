@@ -31,5 +31,6 @@
             @endforeach
         </tbody>
     </table>
+    <p>Por favor, <strong>NO RESPONDER a este mail</strong>.</p>
 </body>
 </html>

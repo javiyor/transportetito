@@ -10,4 +10,6 @@
 
 <p>Se adjunta una copia del recibo.</p>
 
+<p>Por favor, <strong>NO RESPONDER a este mail</strong>.</p>
+
 <p>Transporte Tito</p>

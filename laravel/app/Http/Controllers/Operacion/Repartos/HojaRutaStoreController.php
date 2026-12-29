@@ -9,6 +9,7 @@ use App\Models\Deposito;
 use App\Models\HojaRuta;
 use App\Models\HojaRutaItem;
 use App\Models\TerceroCuenta;
+use App\Models\Vehiculo;
 use App\Models\Zona;
 use App\Services\Cobranzas\ContrarreembolsoService;
 use App\Services\Mail\EmailAddressList;
@@ -33,6 +34,14 @@ class HojaRutaStoreController extends Controller
             'comprobante_ids' => ['required', 'array', 'min:1'],
             'comprobante_ids.*' => ['integer', 'exists:comprobantes,id'],
         ]);
+
+        if (! empty($data['vehiculo_id']) && ! Vehiculo::query()
+            ->where('empresa_id', $empresaId)
+            ->where('activo', true)
+            ->whereKey($data['vehiculo_id'])
+            ->exists()) {
+            return back()->withErrors(['vehiculo_id' => 'Seleccioná un vehículo activo de la empresa actual.']);
+        }
 
         $orderedIds = array_values($data['comprobante_ids']);
         $comprobantesById = Comprobante::query()

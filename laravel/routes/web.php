@@ -230,6 +230,8 @@ Route::middleware([
         Route::get('/vehiculos', [VehiculoAdminController::class, 'index'])->name('vehiculos.index');
         Route::post('/vehiculos', [VehiculoAdminController::class, 'store'])->name('vehiculos.store');
         Route::put('/vehiculos/{vehiculo}', [VehiculoAdminController::class, 'update'])->name('vehiculos.update');
+        Route::patch('/vehiculos/{vehiculo}/inactivar', [VehiculoAdminController::class, 'inactivar'])->name('vehiculos.inactivar');
+        Route::delete('/vehiculos/{vehiculo}', [VehiculoAdminController::class, 'destroy'])->name('vehiculos.destroy');
 
         Route::get('/empleados', [EmpleadoAdminController::class, 'index'])->name('empleados.index');
         Route::post('/empleados', [EmpleadoAdminController::class, 'store'])->name('empleados.store');

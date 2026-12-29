@@ -1,5 +1,5 @@
 <script setup>
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DialogModal from '@/Components/DialogModal.vue';
 import InputError from '@/Components/InputError.vue';
@@ -9,7 +9,11 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import Checkbox from '@/Components/Checkbox.vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+
+const page = usePage();
+const flashSuccess = computed(() => page.props.tt?.flash?.success || page.props.flash?.success || null);
+const flashError = computed(() => page.props.tt?.flash?.error || page.props.flash?.error || null);
 
 const props = defineProps({
     empresas: Array,
@@ -61,6 +65,7 @@ const clearFilters = () => {
 
 const editing = ref(false);
 const editId = ref(null);
+const editMovimientosCount = ref(0);
 const editForm = useForm({
     empresa_id: null,
     tipo_unidad_id: '',
@@ -78,6 +83,7 @@ const editExistingFiles = ref({});
 
 const openEdit = (v) => {
     editId.value = v.id;
+    editMovimientosCount.value = Number(v.hojas_ruta_count || 0);
     editForm.empresa_id = v.empresa_id;
     editForm.tipo_unidad_id = v.tipo_unidad_id || '';
     editForm.patente = v.patente;
@@ -103,7 +109,15 @@ const openEdit = (v) => {
 };
 
 const submitEdit = () => {
-    editForm.put(route('admin.vehiculos.update', editId.value), {
+    editForm.transform((data) => ({ ...data, _method: 'put' })).post(route('admin.vehiculos.update', editId.value), {
+        preserveScroll: true,
+        onSuccess: () => (editing.value = false),
+    });
+};
+
+const inactivarVehiculo = () => {
+    if (!editId.value || !window.confirm('¿Inactivar este vehículo? Dejará de aparecer en las selecciones operativas.')) return;
+    router.patch(route('admin.vehiculos.inactivar', editId.value), {}, {
         preserveScroll: true,
         onSuccess: () => (editing.value = false),
     });
@@ -134,7 +148,8 @@ const formatFileSize = (bytes) => {
 
 const docUrl = (filename) => {
     if (!filename) return null;
-    return '/storage/vehiculos/' + filename;
+    const path = String(filename).replace(/^\/+/, '');
+    return '/storage/' + (path.startsWith('vehiculos/') ? path : 'vehiculos/' + path);
 };
 
 const formatFecha = (v) => v ? String(v).slice(0, 10) : '-';
@@ -178,6 +193,8 @@ const tiposControl = ['RTO', 'VTV', 'Matafuegos', 'Seguro', 'Carga térmica', 'L
         </template>
 
         <div class="mx-auto max-w-full px-2 py-2 sm:px-3 lg:px-4 space-y-2">
+            <div v-if="flashSuccess" class="rounded-md border border-green-200 bg-green-50 p-2 text-xs text-green-800">{{ flashSuccess }}</div>
+            <div v-if="flashError" class="rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">{{ flashError }}</div>
             <div class="rounded-lg bg-white p-3 shadow sm:rounded-lg">
                 <h3 class="text-sm font-semibold text-gray-900">Nuevo vehículo</h3>
 
@@ -419,10 +436,17 @@ const tiposControl = ['RTO', 'VTV', 'Matafuegos', 'Seguro', 'Carga térmica', 'L
             </template>
             <template #footer>
                 <div class="flex items-center justify-between w-full">
-                    <DangerButton @click="eliminarVehiculo" class="!text-xs">Eliminar camión</DangerButton>
+                    <div>
+                        <div v-if="editMovimientosCount > 0" class="mb-1 max-w-md text-left text-[10px] text-amber-800">
+                            Tiene {{ editMovimientosCount }} movimiento{{ editMovimientosCount === 1 ? '' : 's' }} en hojas de ruta. No se puede eliminar; podés inactivarlo.
+                        </div>
+                        <SecondaryButton v-if="editMovimientosCount > 0 && editForm.activo" class="!px-2 !py-1 !text-xs" @click="inactivarVehiculo">Inactivar vehículo</SecondaryButton>
+                        <DangerButton v-else-if="editMovimientosCount === 0" class="!px-2 !py-1 !text-xs" @click="eliminarVehiculo">Eliminar vehículo</DangerButton>
+                        <span v-else class="text-[10px] text-gray-500">Vehículo inactivo</span>
+                    </div>
                     <div class="flex items-center gap-2">
-                        <SecondaryButton @click="editing = false">Cancelar</SecondaryButton>
-                        <PrimaryButton class="ms-3" :disabled="editForm.processing" @click="submitEdit">Guardar</PrimaryButton>
+                        <SecondaryButton class="!px-2 !py-1 !text-xs" @click="editing = false">Cancelar</SecondaryButton>
+                        <PrimaryButton class="!px-3 !py-1 !text-xs" :disabled="editForm.processing" @click="submitEdit">Guardar cambios</PrimaryButton>
                     </div>
                 </div>
             </template>
