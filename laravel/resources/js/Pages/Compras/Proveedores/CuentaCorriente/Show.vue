@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BackLink from '@/Components/BackLink.vue';
@@ -148,12 +148,42 @@ const formatFecha = (value) => {
     const dd = String(d.getDate()).padStart(2, '0'); const mm = String(d.getMonth() + 1).padStart(2, '0'); const yyyy = d.getFullYear(); return `${dd}-${mm}-${yyyy}`;
 };
 
-const chequesFiltrados = computed(() => {
+const chequesFiltrados = (itemActual) => {
     const usadoIds = form.items
-        .filter(i => i.medio === 'cheque_tercero' && i.cheque_id)
+        .filter(i => i !== itemActual && i.medio === 'cheque_tercero' && i.cheque_id)
         .map(i => Number(i.cheque_id));
-    return (props.chequesDisponibles || []).filter(ch => !usadoIds.includes(ch.id));
+    const chequeActualId = Number(itemActual.cheque_id || 0);
+    return (props.chequesDisponibles || [])
+        .filter((cheque) => cheque.moneda === form.moneda)
+        .filter(ch => !usadoIds.includes(Number(ch.id)) || Number(ch.id) === chequeActualId);
+};
+
+const cambiarMedio = (item, medio) => {
+    item.medio = medio;
+    if (medio !== 'cheque_tercero') {
+        item.cheque_id = '';
+    }
+};
+
+watch(() => form.moneda, (moneda) => {
+    form.items.forEach((item) => {
+        const chequeSeleccionado = (props.chequesDisponibles || []).find((cheque) => Number(cheque.id) === Number(item.cheque_id));
+        if (item.medio === 'cheque_tercero' && chequeSeleccionado && chequeSeleccionado.moneda !== moneda) {
+            item.cheque_id = '';
+            item.importe = '';
+        }
+        item.moneda = moneda;
+    });
 });
+
+const seleccionarChequeTercero = (item, chequeId) => {
+    item.cheque_id = chequeId ? Number(chequeId) : '';
+    const cheque = (props.chequesDisponibles || []).find((disponible) => Number(disponible.id) === Number(chequeId));
+    if (cheque) {
+        item.importe = Number(cheque.importe);
+        item.moneda = cheque.moneda || form.moneda;
+    }
+};
 
 const esNotaCredito = (c) => {
     const t = String(c.tipo || '').toLowerCase();
@@ -266,13 +296,13 @@ const saldoPendienteTotal = computed(() => {
                         <div class="text-sm font-medium text-gray-700">Medios de pago</div>
                         <div v-for="(item, idx) in form.items" :key="idx" class="border border-gray-100 rounded p-2 space-y-2">
                             <div class="flex items-center justify-between gap-2">
-                                <select v-model="item.medio" class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                                <select :value="item.medio" class="block w-full border-gray-300 rounded-md shadow-sm text-sm" @change="cambiarMedio(item, $event.target.value)">
                                     <option value="transferencia">Transferencia</option>
                                     <option value="efectivo">Efectivo</option>
                                     <option value="cheque_tercero">Cheque de tercero</option>
                                     <option value="cheque_propio">Cheque propio</option>
                                 </select>
-                                <TextInput v-model="item.importe" type="number" min="0.01" step="0.01" class="block w-28 text-sm" placeholder="Importe" />
+                                <TextInput v-model="item.importe" type="number" min="0.01" step="0.01" class="block w-28 text-sm" :readonly="esChequeTercero(item.medio)" :title="esChequeTercero(item.medio) ? 'El importe se toma del cheque seleccionado' : 'Importe'" placeholder="Importe" />
                                 <button type="button" class="text-red-500 text-lg leading-none font-bold" @click="quitarItem(idx)" :disabled="form.items.length <= 1">&times;</button>
                             </div>
                             <div v-if="item.medio === 'transferencia'">
@@ -284,13 +314,14 @@ const saldoPendienteTotal = computed(() => {
                                 <InputError :message="form.errors[`items.${idx}.banco_id`]"></InputError>
                             </div>
                             <div v-if="esChequeTercero(item.medio)" class="grid grid-cols-1 gap-2">
-                                <select v-model="item.cheque_id" class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                                <select :value="item.cheque_id" class="block w-full border-gray-300 rounded-md shadow-sm text-sm" @change="seleccionarChequeTercero(item, $event.target.value)">
                                     <option value="">Seleccionar cheque en cartera...</option>
-                                    <option v-for="ch in chequesFiltrados" :key="ch.id" :value="ch.id">
-                                        #{{ ch.id }} · {{ ch.banco || 'S/B' }} · {{ ch.numero || 'S/N' }} · ${{ formatNum(ch.importe) }} · Vto {{ formatFecha(ch.fecha_vencimiento) }}
+                                    <option v-for="ch in chequesFiltrados(item)" :key="ch.id" :value="ch.id">
+                                        #{{ ch.id }} · {{ ch.banco || 'S/B' }} · {{ ch.numero || 'S/N' }} · {{ ch.moneda }} {{ formatNum(ch.importe) }} · Vto {{ formatFecha(ch.fecha_vencimiento) }}
                                     </option>
                                 </select>
-                                <p v-if="!chequesFiltrados.length" class="text-xs text-amber-600">No hay cheques de terceros disponibles en cartera.</p>
+                                <p v-if="!chequesFiltrados(item).length" class="text-xs text-amber-600">No hay cheques de terceros disponibles en cartera.</p>
+                                <p v-if="item.cheque_id" class="text-xs text-gray-600">El importe y la moneda se toman del cheque seleccionado y se suman con los otros medios.</p>
                             </div>
                             <div v-if="esChequePropio(item.medio)" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                                 <div><label class="block text-xs text-gray-500">Tipo</label><select v-model="item.cheque_tipo" class="block w-full border-gray-300 rounded-md shadow-sm text-sm"><option value="fisico">Físico</option><option value="echeq">E-Cheq</option></select></div>

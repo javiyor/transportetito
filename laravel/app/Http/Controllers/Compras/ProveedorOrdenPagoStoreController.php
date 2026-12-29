@@ -50,6 +50,19 @@ class ProveedorOrdenPagoStoreController extends Controller
             'observacion' => ['nullable', 'string', 'max:255'],
         ]);
 
+        foreach ($data['items'] ?? [] as $index => $item) {
+            if (($item['medio'] ?? null) === 'cheque_tercero' && empty($item['cheque_id'])) {
+                return back()->withErrors(["items.{$index}.cheque_id" => 'Seleccioná un cheque de tercero en cartera.'])->withInput();
+            }
+        }
+        $chequesTercerosIds = collect($data['items'] ?? [])
+            ->filter(fn (array $item) => ($item['medio'] ?? null) === 'cheque_tercero')
+            ->pluck('cheque_id')
+            ->map(fn ($id) => (int) $id);
+        if ($chequesTercerosIds->count() !== $chequesTercerosIds->unique()->count()) {
+            return back()->withErrors(['items' => 'No se puede seleccionar el mismo cheque de tercero más de una vez.'])->withInput();
+        }
+
         foreach ($data['items'] ?? [] as $idx => $item) {
             if (($item['medio'] ?? null) === 'transferencia') {
                 $bancoValido = ! empty($item['banco_id'])
@@ -115,10 +128,11 @@ class ProveedorOrdenPagoStoreController extends Controller
                 }
 
                 if ($item['medio'] === 'cheque_tercero' && ! empty($item['cheque_id'])) {
-                    $cheque = Cheque::query()->findOrFail($item['cheque_id']);
+                    $cheque = Cheque::query()->lockForUpdate()->findOrFail($item['cheque_id']);
                     abort_unless((int) $cheque->empresa_id === $empresaId, 404);
                     abort_unless($cheque->origen === 'tercero', 422, 'El cheque no es de tercero.');
                     abort_unless($cheque->estado === 'en_cartera', 422, 'El cheque no está en cartera.');
+                    abort_unless((string) $cheque->moneda === (string) $item['moneda'], 422, 'La moneda del cheque debe coincidir con la moneda de la orden de pago.');
 
                     $cheque->update([
                         'estado' => 'endosado',
@@ -130,6 +144,8 @@ class ProveedorOrdenPagoStoreController extends Controller
                     $itemData['cheque_banco'] = $cheque->banco;
                     $itemData['cheque_banco_id'] = $cheque->banco_id;
                     $itemData['cheque_vencimiento'] = $cheque->fecha_vencimiento?->format('Y-m-d');
+                    $itemData['importe'] = (float) $cheque->importe;
+                    $itemData['moneda'] = $cheque->moneda;
                     $chequesCreados[] = $cheque->id;
                 }
 
