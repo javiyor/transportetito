@@ -25,6 +25,12 @@ class PreReciboBulkConfirmController extends Controller
         $preRecibos = PreRecibo::query()
             ->where('empresa_id', $empresaId)
             ->whereIn('id', $ids)
+            ->when($request->user()->hasRole('cobrador') && ! $request->user()->hasRole('admin'), function ($query) use ($request) {
+                $userId = (int) $request->user()->id;
+                $query->whereHas('cuenta', fn ($cuenta) => $cuenta->where(fn ($assignment) => $assignment
+                    ->where('cobrador_user_id', $userId)
+                    ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($userId))));
+            })
             ->with(['items', 'aplicaciones'])
             ->lockForUpdate()
             ->get();

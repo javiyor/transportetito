@@ -294,6 +294,21 @@ class DeduplicarTercerosPorCuit extends Command
             }
         }
 
+        if (Schema::hasTable('tercero_cuenta_cobrador')) {
+            $cobradores = DB::table('tercero_cuenta_cobrador')
+                ->where('tercero_cuenta_id', $cuentaOrigenId)
+                ->get(['user_id', 'created_at', 'updated_at']);
+            foreach ($cobradores as $cobrador) {
+                DB::table('tercero_cuenta_cobrador')->insertOrIgnore([
+                    'tercero_cuenta_id' => $cuentaDestinoId,
+                    'user_id' => $cobrador->user_id,
+                    'created_at' => $cobrador->created_at ?: now(),
+                    'updated_at' => now(),
+                ]);
+            }
+            DB::table('tercero_cuenta_cobrador')->where('tercero_cuenta_id', $cuentaOrigenId)->delete();
+        }
+
         $this->combinarRelacionEmpresa($cuentaOrigenId, $cuentaDestinoId);
     }
 

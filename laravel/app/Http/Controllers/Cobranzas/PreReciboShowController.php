@@ -40,7 +40,8 @@ class PreReciboShowController extends Controller
             $targetAccountsQuery->where(function ($query) use ($user) {
                 $query->where('empresa_id', (int) $user->current_empresa_id);
                 if ($user->hasRole('cobrador')) {
-                    $query->orWhere('cobrador_user_id', $user->id);
+                    $query->orWhere('cobrador_user_id', $user->id)
+                        ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($user->id));
                 }
             });
         }

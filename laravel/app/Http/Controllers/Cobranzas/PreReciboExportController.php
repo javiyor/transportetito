@@ -37,7 +37,16 @@ class PreReciboExportController extends Controller
             });
         }
         if ($cobradorUserId > 0) {
-            $query->whereHas('cuenta', fn ($q) => $q->where('cobrador_user_id', $cobradorUserId));
+            $query->whereHas('cuenta', fn ($q) => $q->where(fn ($cuenta) => $cuenta
+                ->where('cobrador_user_id', $cobradorUserId)
+                ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($cobradorUserId))));
+        }
+
+        if ($request->user()->hasRole('cobrador') && ! $request->user()->hasRole('admin')) {
+            $userId = (int) $request->user()->id;
+            $query->whereHas('cuenta', fn ($q) => $q->where(fn ($cuenta) => $cuenta
+                ->where('cobrador_user_id', $userId)
+                ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($userId))));
         }
 
         return response()->streamDownload(function () use ($query) {

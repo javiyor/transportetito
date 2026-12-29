@@ -10,15 +10,17 @@ use App\Models\HojaRuta;
 use App\Models\OrdenPago;
 use App\Models\PreRecibo;
 use App\Models\Recibo;
+use App\Services\Cobranzas\CobranzasDiariasService;
 use Illuminate\Http\Request;
 
 class CierreCajaPrintController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, CobranzasDiariasService $cobranzasDiarias)
     {
         $empresaId = (int) $request->user()->current_empresa_id;
         $desde = (string) ($request->query('desde') ?: now()->startOfMonth()->toDateString());
         $hasta = (string) ($request->query('hasta') ?: now()->toDateString());
+        $resumenCobranzas = $cobranzasDiarias->resumen($empresaId, $desde, $hasta);
         $user = $request->user();
         $empresa = $user->currentEmpresa;
 
@@ -161,6 +163,8 @@ class CierreCajaPrintController extends Controller
             'hasta' => $hasta,
             'ingresosPorMedio' => $ingresosPorMedio,
             'totalIngresos' => $totalIngresos,
+            'cobranzasDiarias' => $resumenCobranzas['diarias'],
+            'cobranzasTotalesMedios' => $resumenCobranzas['totalesMedios'],
             'preIngresosPorMedio' => $preIngresosPorMedio,
             'totalPreIngresos' => $totalPreIngresos,
             'egresosPorMedio' => $egresosPorMedio,

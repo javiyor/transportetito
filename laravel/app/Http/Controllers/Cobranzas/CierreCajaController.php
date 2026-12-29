@@ -13,17 +13,19 @@ use App\Models\HojaRuta;
 use App\Models\OrdenPago;
 use App\Models\PreRecibo;
 use App\Models\Recibo;
+use App\Services\Cobranzas\CobranzasDiariasService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CierreCajaController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, CobranzasDiariasService $cobranzasDiarias): Response
     {
         $empresaId = (int) $request->user()->current_empresa_id;
         $desde = (string) ($request->query('desde') ?: now()->startOfMonth()->toDateString());
         $hasta = (string) ($request->query('hasta') ?: now()->toDateString());
+        $resumenCobranzas = $cobranzasDiarias->resumen($empresaId, $desde, $hasta);
 
         $recibos = Recibo::query()
             ->where('empresa_id', $empresaId)
@@ -186,6 +188,8 @@ class CierreCajaController extends Controller
             'totalDebe' => $totalDebe,
             'totalHaber' => $totalHaber,
             'cantidadRecibos' => $recibos->count(),
+            'cobranzasDiarias' => $resumenCobranzas['diarias'],
+            'cobranzasTotalesMedios' => $resumenCobranzas['totalesMedios'],
             'cantidadPreRecibos' => $preRecibos->count(),
             'cantidadOrdenes' => $ordenesPago->count(),
             'cantidadAsientos' => $asientos->count(),

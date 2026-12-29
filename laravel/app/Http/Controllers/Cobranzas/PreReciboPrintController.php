@@ -15,11 +15,16 @@ class PreReciboPrintController extends Controller
     {
         $empresaId = (int) $request->user()->current_empresa_id;
         $sourceAccount = $preRecibo->cuenta()->firstOrFail();
-        $targetAccountExists = TerceroCuenta::query()
+        $targetAccountQuery = TerceroCuenta::query()
             ->where('tercero_id', $sourceAccount->tercero_id)
             ->where('empresa_id', $empresaId)
-            ->where('activo', true)
-            ->exists();
+            ->where('activo', true);
+        if ($request->user()->hasRole('cobrador')) {
+            $targetAccountQuery->where(fn ($query) => $query
+                ->where('cobrador_user_id', $request->user()->id)
+                ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($request->user()->id)));
+        }
+        $targetAccountExists = $targetAccountQuery->exists();
         abort_unless($request->user()->hasRole('admin') || $access->puedeAcceder($request->user(), $sourceAccount) || $targetAccountExists, 404);
 
         $preRecibo->load([

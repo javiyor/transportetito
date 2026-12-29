@@ -115,6 +115,8 @@ use App\Http\Controllers\Cobranzas\CuentaCorrientePrintController;
 use App\Http\Controllers\Cobranzas\CuentaCorrientePrintSelectedController;
 
 use App\Http\Controllers\Finanzas\MovimientoBancarioIndexController;
+use App\Http\Controllers\Finanzas\MovimientoBancarioReporteController;
+use App\Http\Controllers\Finanzas\FacturacionPorClienteController;
 use App\Http\Controllers\Finanzas\ResumenArcaController;
 use App\Http\Controllers\Admin\ArcaCertificateController;
 use App\Http\Controllers\Facturacion\ManifiestoIndexController;
@@ -199,6 +201,7 @@ Route::middleware([
 
         Route::get('/terceros', [TerceroAdminController::class, 'index'])->name('terceros.index');
         Route::post('/terceros', [TerceroAdminController::class, 'store'])->name('terceros.store');
+        Route::post('/terceros/asignar-cobrador', [TerceroAdminController::class, 'asignarCobradorMasivo'])->name('terceros.asignar-cobrador');
         Route::put('/terceros/{cuenta}', [TerceroAdminController::class, 'update'])->name('terceros.update');
         Route::delete('/terceros/{cuenta}', [TerceroAdminController::class, 'destroy'])->name('terceros.destroy');
         Route::get('/terceros/lookup-cuit', [TerceroAdminController::class, 'lookupByCuit'])->name('terceros.lookup-cuit');
@@ -440,6 +443,9 @@ Route::middleware([
         Route::get('/egresos/export', EgresoExportController::class)->name('egresos.export');
 
         Route::get('/movimientos-bancarios', [MovimientoBancarioIndexController::class, 'index'])->name('movimientos-bancarios.index');
+        Route::get('/movimientos-bancarios/reporte', MovimientoBancarioReporteController::class)->name('movimientos-bancarios.reporte');
+        Route::get('/reporte-facturacion', [FacturacionPorClienteController::class, 'index'])->name('facturacion-por-cliente.index');
+        Route::get('/reporte-facturacion/pdf', [FacturacionPorClienteController::class, 'print'])->name('facturacion-por-cliente.print');
         Route::put('/movimientos-bancarios/{movimiento}', [MovimientoBancarioIndexController::class, 'update'])->name('movimientos-bancarios.update');
         Route::post('/movimientos-bancarios/gasto', [MovimientoBancarioIndexController::class, 'storeGasto'])->name('movimientos-bancarios.gasto');
 

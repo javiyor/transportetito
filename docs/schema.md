@@ -184,6 +184,8 @@ Nota: este documento define entidades y relaciones para migraciones Laravel.
 - Cuenta contable `contrarreembolso_default`: pasivo “Contrarreembolso a Pagar” (código 2.05.001.005)
 
 ## Reparto
+- tercero_cuenta_cobrador
+  - id, tercero_cuenta_id, user_id, timestamps; unique (tercero_cuenta_id, user_id) — asigna varios cobradores a una misma cuenta; tercero_cuentas.cobrador_user_id conserva el primer asignado para compatibilidad
 - users.envia_ubicacion (bool, default false) — choferes que envían pings de geolocalización a `reparto_ubicaciones`
 - reparto_ubicaciones
   - id, user_id, hoja_ruta_id (nullable), lat, lng, accuracy, created_at

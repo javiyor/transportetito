@@ -35,6 +35,9 @@ const eliminandoId = ref(null);
 const cuentasDeEmpresa = (empresaId) => (props.cuentasContables || []).filter((c) => String(c.empresa_id) === String(empresaId || ''));
 const zonasDeEmpresa = (empresaId) => (props.zonas || []).filter((zona) => String(zona.empresa_id) === String(empresaId || ''));
 const cuentaLabel = (c) => (c ? `${c.codigo} - ${c.nombre}` : '-');
+const cobradoresLabel = (cuenta) => (cuenta.cobradores?.length
+    ? cuenta.cobradores.map((cobrador) => cobrador.name).join(', ')
+    : cuenta.cobrador_user?.name || '-');
 
 const localidades = ref([]);
 const editLocalidades = ref([]);
@@ -84,10 +87,39 @@ const buscarEnArca = async (cuit, formObj) => {
 const mostrarCompartidos = ref(props.compartidos);
 const empresaFiltroId = ref(props.empresaId || '');
 const searchQuery = ref(props.search || '');
+const cuentasSeleccionadas = ref([]);
+const asignacionMasivaForm = useForm({ cobrador_user_ids: [], cuenta_ids: [] });
 let searchTimeout = null;
 
 const filtrar = () => {
+    cuentasSeleccionadas.value = [];
     router.get(route('admin.terceros.index'), { empresa_id: empresaFiltroId.value || null, search: searchQuery.value || null, compartidos: mostrarCompartidos.value ? '1' : null }, { preserveState: true, preserveScroll: true, replace: true });
+};
+
+const clientesVisiblesIds = computed(() => (props.cuentas || []).filter((cuenta) => cuenta.es_cliente).map((cuenta) => Number(cuenta.id)));
+const todasCuentasSeleccionadas = computed(() => clientesVisiblesIds.value.length > 0 && clientesVisiblesIds.value.every((id) => cuentasSeleccionadas.value.includes(id)));
+
+const toggleCuentaSeleccionada = (id) => {
+    const cuentaId = Number(id);
+    cuentasSeleccionadas.value = cuentasSeleccionadas.value.includes(cuentaId)
+        ? cuentasSeleccionadas.value.filter((seleccionado) => seleccionado !== cuentaId)
+        : [...cuentasSeleccionadas.value, cuentaId];
+};
+
+const toggleTodasCuentas = () => {
+    cuentasSeleccionadas.value = todasCuentasSeleccionadas.value ? [] : [...clientesVisiblesIds.value];
+};
+
+const asignarCobradorMasivo = () => {
+    if (!cuentasSeleccionadas.value.length || asignacionMasivaForm.processing) return;
+    asignacionMasivaForm.cuenta_ids = [...cuentasSeleccionadas.value];
+    asignacionMasivaForm.post(route('admin.terceros.asignar-cobrador'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            cuentasSeleccionadas.value = [];
+            asignacionMasivaForm.cuenta_ids = [];
+        },
+    });
 };
 
 const onSearchInput = () => {
@@ -127,6 +159,7 @@ const form = useForm({
     emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
     cobrador_user_id: '',
+    cobrador_user_ids: [],
     es_cliente: props.tipoInicial === 'cliente' || !props.tipoInicial,
     es_proveedor: props.tipoInicial === 'proveedor',
     cuenta_contable_proveedor_id: '',
@@ -161,7 +194,7 @@ const submit = () => {
     form.post(route('admin.terceros.store'), {
         preserveScroll: true,
         onSuccess: (responsePage) => {
-            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cuenta_contable_proveedor_id');
+            form.reset('numero_cliente', 'cuit', 'razon_social', 'condicion_iva', 'condicion_iva_id', 'nombre_cuenta', 'direccion_fiscal', 'localidad_fiscal', 'provincia_fiscal', 'codigo_postal_fiscal', 'direccion_entrega', 'zona_id', 'localidad', 'barrio', 'telefono', 'email', 'emails_facturas', 'emails_recibos', 'emails_hojas_ruta', 'emails_pre_recibos', 'provincia_id', 'localidad_id', 'cobrador_user_id', 'cobrador_user_ids', 'cuenta_contable_proveedor_id');
             form.numero_cliente = Number(responsePage.props.proximosNumerosPorEmpresa?.[form.empresa_id]
                 ?? responsePage.props.proximoNumeroCliente
                 ?? props.proximoNumeroCliente
@@ -197,10 +230,15 @@ const editForm = useForm({
     emails_pre_recibos: '',
     enviar_comprobantes_por_email: false,
     cobrador_user_id: '',
+    cobrador_user_ids: [],
     es_cliente: false,
     es_proveedor: false,
     cuenta_contable_proveedor_id: '',
 });
+
+watch(() => editForm.cobrador_user_ids, (cobradorIds) => {
+    editForm.cobrador_user_id = cobradorIds?.[0] || '';
+}, { deep: true });
 
 const openEdit = (c) => {
     editId.value = c.id;
@@ -227,7 +265,11 @@ const openEdit = (c) => {
     editForm.emails_hojas_ruta = c.emails_hojas_ruta || '';
     editForm.emails_pre_recibos = c.emails_pre_recibos || '';
     editForm.enviar_comprobantes_por_email = !!c.enviar_comprobantes_por_email;
-    editForm.cobrador_user_id = c.cobrador_user_id || '';
+    editForm.cobrador_user_ids = (c.cobradores || []).map((cobrador) => Number(cobrador.id));
+    if (!editForm.cobrador_user_ids.length && c.cobrador_user_id) {
+        editForm.cobrador_user_ids = [Number(c.cobrador_user_id)];
+    }
+    editForm.cobrador_user_id = editForm.cobrador_user_ids[0] || '';
     editForm.es_cliente = !!c.es_cliente;
     editForm.es_proveedor = !!c.es_proveedor;
     editForm.cuenta_contable_proveedor_id = c.cuenta_contable_proveedor_id || '';
@@ -425,13 +467,13 @@ const localidadNombre = (c) => {
                         <p class="sm:col-span-2 text-xs text-gray-500">Cada dirección se usa solo para su tipo de envío. Podés indicar varios emails por tipo, separados por coma o punto y coma. Si un campo queda vacío, se usa el email general.</p>
                     </div>
 
-                    <div v-if="cobradores?.length">
-                        <InputLabel value="Cobrador" />
-                        <select v-model="form.cobrador_user_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                            <option value="">(sin asignar)</option>
+                    <div v-if="cobradores?.length" class="sm:col-span-2">
+                        <InputLabel value="Cobradores asignados (podés elegir varios)" />
+                        <select v-model="form.cobrador_user_ids" multiple size="3" class="mt-1 block w-full rounded-md border-gray-300 text-sm" aria-label="Seleccionar uno o más cobradores">
                             <option v-for="c in cobradores" :key="c.id" :value="c.id">{{ c.name }}</option>
                         </select>
-                        <InputError class="mt-1" :message="form.errors.cobrador_user_id" />
+                        <p class="mt-0.5 text-[10px] text-gray-500">Ctrl (Windows) o ⌘ (Mac) + clic para elegir varios.</p>
+                        <InputError class="mt-1" :message="form.errors.cobrador_user_ids" />
                     </div>
 
                     <div v-if="form.es_proveedor" class="sm:col-span-3">
@@ -479,14 +521,33 @@ const localidadNombre = (c) => {
                     </div>
                 </div>
 
+                <div class="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-indigo-50 px-3 py-2">
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-gray-700">
+                        <Checkbox :checked="todasCuentasSeleccionadas" @click="toggleTodasCuentas" />
+                        Seleccionar clientes visibles
+                    </label>
+                    <span class="text-xs text-gray-600">{{ cuentasSeleccionadas.length }} seleccionado(s)</span>
+                    <span class="text-[10px] text-gray-600">Asignar a uno o más cobradores:</span>
+                    <select v-model="asignacionMasivaForm.cobrador_user_ids" multiple size="3" class="min-w-44 rounded-md border-gray-300 py-1 text-xs" aria-label="Seleccionar uno o más cobradores" title="Ctrl o ⌘ + clic para elegir varios">
+                        <option v-for="cobrador in cobradores || []" :key="cobrador.id" :value="cobrador.id">{{ cobrador.name }}</option>
+                    </select>
+                    <PrimaryButton class="!px-3 !py-1.5 !text-xs" :disabled="!cuentasSeleccionadas.length || !asignacionMasivaForm.cobrador_user_ids.length || asignacionMasivaForm.processing" @click="asignarCobradorMasivo">
+                        {{ asignacionMasivaForm.processing ? 'Asignando...' : 'Asignar seleccionados' }}
+                    </PrimaryButton>
+                    <InputError :message="asignacionMasivaForm.errors.cuenta_ids || asignacionMasivaForm.errors.cobrador_user_ids" />
+                </div>
+
                 <div class="space-y-2 p-3 sm:hidden">
                     <div v-for="c in cuentas" :key="c.id" class="rounded-lg border border-gray-200 bg-white p-3">
                         <div class="flex items-start justify-between gap-2">
-                            <div>
+                            <div class="flex min-w-0 items-start gap-2">
+                                <input v-if="c.es_cliente" type="checkbox" :checked="cuentasSeleccionadas.includes(Number(c.id))" class="mt-0.5 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" @change="toggleCuentaSeleccionada(c.id)" />
+                                <div>
                                 <div class="text-xs font-semibold text-gray-900">{{ c.tercero?.razon_social || '-' }}</div>
                                 <div class="text-xs text-gray-500">{{ c.empresa?.razon_social || '-' }} · Nro {{ c.numero_cliente }}</div>
                                 <div v-if="mostrarCompartidos && c.shared_empresas?.length" class="mt-1 flex flex-wrap gap-1">
                                     <span v-for="(name, i) in c.shared_empresas" :key="i" class="inline-flex items-center rounded-full bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-800">{{ name }}</span>
+                                </div>
                                 </div>
                             </div>
                             <div class="flex shrink-0 gap-1">
@@ -531,9 +592,9 @@ const localidadNombre = (c) => {
                                 <span class="text-xs uppercase tracking-wider text-gray-500">Teléfono: </span>
                                 <span class="font-medium text-gray-900">{{ c.telefono || '-' }}</span>
                             </div>
-                            <div v-if="c.cobrador_user">
+                            <div v-if="c.cobradores?.length || c.cobrador_user">
                                 <span class="text-xs uppercase tracking-wider text-gray-500">Cobrador: </span>
-                                <span class="font-medium text-gray-900">{{ c.cobrador_user.name }}</span>
+                                <span class="font-medium text-gray-900">{{ cobradoresLabel(c) }}</span>
                             </div>
                             <div class="flex flex-wrap gap-1 text-xs">
                                 <span v-if="c.es_cliente" class="inline-flex items-center rounded-full bg-green-100 px-1.5 py-0.5 font-medium text-green-800">Cliente</span>
@@ -550,6 +611,9 @@ const localidadNombre = (c) => {
                     <table class="min-w-[1400px] w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50">
                             <tr>
+                                <th class="w-8 px-2 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                    <input type="checkbox" :checked="todasCuentasSeleccionadas" @change="toggleTodasCuentas" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" aria-label="Seleccionar todos los clientes visibles" />
+                                </th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Empresa</th>
                                 <th v-if="mostrarCompartidos" class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Compartida con</th>
                                 <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nro</th>
@@ -572,6 +636,9 @@ const localidadNombre = (c) => {
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
                             <tr v-for="c in cuentas" :key="c.id">
+                                <td class="px-2 py-2 text-center">
+                                    <input v-if="c.es_cliente" type="checkbox" :checked="cuentasSeleccionadas.includes(Number(c.id))" @change="toggleCuentaSeleccionada(c.id)" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500" :aria-label="`Seleccionar ${c.tercero?.razon_social || 'cliente'}`" />
+                                </td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.empresa?.razon_social || '-' }}</td>
                                 <td v-if="mostrarCompartidos" class="px-3 py-2 text-xs text-gray-700">
                                     <template v-if="c.shared_empresas?.length">
@@ -598,7 +665,7 @@ const localidadNombre = (c) => {
                                     <span v-if="!c.emails_facturas && !c.emails_recibos && !c.emails_hojas_ruta && !c.emails_pre_recibos">{{ c.email || '-' }}</span>
                                 </td>
                                 <td class="px-3 py-2 text-xs text-gray-700">{{ c.telefono || '-' }}</td>
-                                <td class="px-3 py-2 text-xs text-gray-700">{{ c.cobrador_user?.name || '-' }}</td>
+                                <td class="px-3 py-2 text-xs text-gray-700">{{ cobradoresLabel(c) }}</td>
                                 <td class="px-3 py-2 text-xs text-gray-700">
                                     <span v-if="c.es_cliente" class="inline-flex items-center rounded-full bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">Cliente</span>
                                     <span v-if="c.es_proveedor" class="ms-1 inline-flex items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-800">Prov</span>
@@ -613,7 +680,7 @@ const localidadNombre = (c) => {
                                 </td>
                             </tr>
                             <tr v-if="!cuentas.length">
-                                <td :colspan="mostrarCompartidos ? 18 : 17" class="px-3 py-3 text-center text-xs text-gray-500">Sin cuentas.</td>
+                                <td :colspan="mostrarCompartidos ? 19 : 18" class="px-3 py-3 text-center text-xs text-gray-500">Sin cuentas.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -746,13 +813,13 @@ const localidadNombre = (c) => {
                             </div>
                             <p class="sm:col-span-2 text-xs text-gray-500">Cada dirección se usa solo para su tipo de envío. Podés indicar varios emails por tipo, separados por coma o punto y coma. Si un campo queda vacío, se usa el email general.</p>
                         </div>
-                        <div v-if="cobradores?.length">
-                            <InputLabel value="Cobrador" />
-                            <select v-model="editForm.cobrador_user_id" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
-                                <option value="">(sin asignar)</option>
+                        <div v-if="cobradores?.length" class="sm:col-span-2">
+                            <InputLabel value="Cobradores asignados (podés elegir varios)" />
+                            <select v-model="editForm.cobrador_user_ids" multiple size="3" class="mt-1 block w-full rounded-md border-gray-300 text-sm" aria-label="Seleccionar uno o más cobradores">
                                 <option v-for="c in cobradores" :key="c.id" :value="c.id">{{ c.name }}</option>
                             </select>
-                            <InputError class="mt-1" :message="editForm.errors.cobrador_user_id" />
+                            <p class="mt-0.5 text-[10px] text-gray-500">Ctrl (Windows) o ⌘ (Mac) + clic para elegir varios.</p>
+                            <InputError class="mt-1" :message="editForm.errors.cobrador_user_ids" />
                         </div>
                         <div v-if="editForm.es_proveedor" class="sm:col-span-2">
                             <InputLabel value="Cuenta contable por defecto (compras)" />

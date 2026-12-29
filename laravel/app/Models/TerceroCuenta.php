@@ -6,6 +6,7 @@ use App\Services\Mail\EmailAddressList;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TerceroCuenta extends Model
@@ -101,6 +102,12 @@ class TerceroCuenta extends Model
     public function cobradorUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cobrador_user_id');
+    }
+
+    public function cobradores(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'tercero_cuenta_cobrador', 'tercero_cuenta_id', 'user_id')
+            ->withTimestamps();
     }
 
     public function cuentaContableProveedor(): BelongsTo

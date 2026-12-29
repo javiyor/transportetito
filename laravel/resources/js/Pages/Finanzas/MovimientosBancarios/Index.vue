@@ -84,6 +84,9 @@ const filtrar = () => {
                 <h2 class="font-semibold text-xl text-gray-800 leading-tight">Movimientos bancarios</h2>
                 <div class="flex items-center gap-3">
                     <SecondaryButton class="!text-xs !px-3 !py-1.5" @click="mostrarGasto">+ Gasto bancario</SecondaryButton>
+                    <a :href="route('finanzas.movimientos-bancarios.reporte', { banco_id: filtros.banco_id || null, tipo: filtros.tipo || null, desde: filtros.desde || null, hasta: filtros.hasta || null })" target="_blank" rel="noopener">
+                        <SecondaryButton class="!text-xs !px-3 !py-1.5">Reporte PDF</SecondaryButton>
+                    </a>
                     <Link class="text-sm text-indigo-600 hover:text-indigo-800" :href="route('finanzas.egresos.index')">Egresos</Link>
                 </div>
             </div>

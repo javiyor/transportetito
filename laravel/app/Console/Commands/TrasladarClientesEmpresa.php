@@ -8,6 +8,7 @@ use App\Models\ProveedorComprobante;
 use App\Models\TerceroCuenta;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class TrasladarClientesEmpresa extends Command
 {
@@ -53,6 +54,20 @@ class TrasladarClientesEmpresa extends Command
                     DB::table('recibos')->where('tercero_cuenta_id', $cuenta->id)->update(['tercero_cuenta_id' => $targetId]);
                     DB::table('ordenes_pago')->where('tercero_cuenta_id', $cuenta->id)->update(['tercero_cuenta_id' => $targetId]);
                     DB::table('tercero_empresa')->where('tercero_cuenta_id', $cuenta->id)->update(['tercero_cuenta_id' => $targetId]);
+
+                    if (Schema::hasTable('tercero_cuenta_cobrador')) {
+                        $asignacionesCobrador = DB::table('tercero_cuenta_cobrador')
+                            ->where('tercero_cuenta_id', $cuenta->id)
+                            ->get(['user_id', 'created_at', 'updated_at']);
+                        foreach ($asignacionesCobrador as $asignacion) {
+                            DB::table('tercero_cuenta_cobrador')->insertOrIgnore([
+                                'tercero_cuenta_id' => $targetId,
+                                'user_id' => $asignacion->user_id,
+                                'created_at' => $asignacion->created_at ?: now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
 
                     $cuenta->delete();
                     $fusionados++;

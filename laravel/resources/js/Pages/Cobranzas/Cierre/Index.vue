@@ -8,6 +8,8 @@ const props = defineProps({
     hasta: String,
     ingresosPorMedio: Object,
     totalIngresos: Number,
+    cobranzasDiarias: Array,
+    cobranzasTotalesMedios: Array,
     preIngresosPorMedio: Object,
     totalPreIngresos: Number,
     egresosPorMedio: Object,
@@ -70,6 +72,11 @@ const guardarTraspaso = () => {
 };
 
 const sumBy = (obj) => Object.values(obj).reduce((a, b) => a + Number(b || 0), 0);
+const formatFecha = (value) => value ? String(value).slice(0, 10).split('-').reverse().join('/') : '-';
+const medioLabel = (medio) => ({
+    ef: 'Efectivo', efectivo: 'Efectivo', transf: 'Transferencia', transferencia: 'Transferencia',
+    cheque: 'Cheque', cheque_tercero: 'Cheque recibido', cheque_propio: 'Cheque propio',
+})[String(medio || '').toLowerCase()] || medio || 'Sin medio';
 </script>
 
 <template>
@@ -101,6 +108,34 @@ const sumBy = (obj) => Object.values(obj).reduce((a, b) => a + Number(b || 0), 0
                     </div>
                 </div>
             </div>
+
+            <section class="overflow-hidden rounded-lg bg-white shadow">
+                <div class="border-b border-gray-200 px-4 py-3">
+                    <h3 class="text-sm font-semibold text-gray-900">Cobranzas diarias y porcentaje por medio de pago</h3>
+                    <p class="mt-0.5 text-xs text-gray-500">Incluye recibos y cobros de contrarreembolso del período. Los porcentajes se calculan por moneda.</p>
+                </div>
+                <div v-if="cobranzasTotalesMedios?.length" class="grid grid-cols-1 gap-2 border-b border-gray-100 p-3 md:grid-cols-2 xl:grid-cols-3">
+                    <div v-for="resumen in cobranzasTotalesMedios" :key="resumen.moneda" class="rounded-md border border-gray-200 p-2">
+                        <div class="mb-1 flex justify-between text-xs font-semibold text-gray-800"><span>Total {{ resumen.moneda }}</span><span>{{ formatNum(resumen.total) }}</span></div>
+                        <div v-for="medio in resumen.medios" :key="medio.medio" class="flex justify-between gap-2 py-0.5 text-[11px] text-gray-600">
+                            <span>{{ medioLabel(medio.medio) }}</span><span class="text-right">{{ formatNum(medio.importe) }} · {{ medio.porcentaje.toFixed(2) }}%</span>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="cobranzasDiarias?.length" class="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <article v-for="dia in cobranzasDiarias" :key="`${dia.fecha}-${dia.moneda}`" class="rounded-md border border-gray-200 p-3">
+                        <div class="mb-2 flex items-center justify-between border-b border-gray-100 pb-2">
+                            <div class="text-xs font-semibold text-gray-900">{{ formatFecha(dia.fecha) }}</div>
+                            <div class="text-xs font-bold text-green-700">{{ dia.moneda }} {{ formatNum(dia.total) }}</div>
+                        </div>
+                        <div v-for="medio in dia.medios" :key="medio.medio" class="flex items-center justify-between gap-2 py-0.5 text-xs">
+                            <span class="text-gray-600">{{ medioLabel(medio.medio) }}</span>
+                            <span class="text-right font-mono text-gray-900">{{ formatNum(medio.importe) }} <span class="font-sans text-gray-500">({{ medio.porcentaje.toFixed(2) }}%)</span></span>
+                        </div>
+                    </article>
+                </div>
+                <p v-else class="px-4 py-6 text-center text-sm text-gray-500">No hay cobranzas en el período.</p>
+            </section>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
                 <div class="bg-white shadow sm:rounded-lg p-4">

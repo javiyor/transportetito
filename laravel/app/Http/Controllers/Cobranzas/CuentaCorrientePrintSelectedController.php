@@ -16,7 +16,10 @@ class CuentaCorrientePrintSelectedController extends Controller
         $user = $request->user();
         $verTodasEmpresas = $user->hasRole('cobrador') && ! $user->hasRole('admin') && $request->boolean('ver_todas_empresas');
         $empresaIds = $verTodasEmpresas
-            ? TerceroCuenta::query()->where('cobrador_user_id', $user->id)->distinct()->pluck('empresa_id')
+            ? TerceroCuenta::query()->where(fn ($query) => $query
+                ->where('cobrador_user_id', $user->id)
+                ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($user->id)))
+                ->distinct()->pluck('empresa_id')
             : collect([$empresaId]);
         $cutoff = now()->subDays(30)->toDateString();
 
@@ -28,10 +31,12 @@ class CuentaCorrientePrintSelectedController extends Controller
         }
 
         $cuentas = TerceroCuenta::query()
-            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre', 'cobradorUser:id,name'])
+            ->with(['empresa:id,razon_social', 'tercero:id,cuit,razon_social', 'zona:id,nombre', 'cobradorUser:id,name', 'cobradores:id,name'])
             ->whereIn('empresa_id', $empresaIds)
             ->whereIn('id', $cuentaIds)
-            ->when($user->hasRole('cobrador') && ! $user->hasRole('admin'), fn ($q) => $q->where('cobrador_user_id', $user->id))
+            ->when($user->hasRole('cobrador') && ! $user->hasRole('admin'), fn ($q) => $q->where(fn ($query) => $query
+                ->where('cobrador_user_id', $user->id)
+                ->orWhereHas('cobradores', fn ($cobradores) => $cobradores->whereKey($user->id))))
             ->orderBy('numero_cliente')
             ->get();
 
@@ -72,7 +77,7 @@ class CuentaCorrientePrintSelectedController extends Controller
                 'zona' => $cuenta->zona?->nombre,
                 'localidad' => $cuenta->localidad,
                 'barrio' => $cuenta->barrio,
-                'cobrador' => $cuenta->cobradorUser?->name,
+                'cobrador' => $cuenta->cobradores->pluck('name')->implode(', ') ?: ($cuenta->cobradorUser?->name ?? ''),
                 'saldo' => $saldo,
                 'vencido_30' => $vencido30,
                 'docs_pendientes' => $docsPendientes,

@@ -13,6 +13,11 @@ class CuentaCorrienteAccess
             return true;
         }
 
-        return $user->hasRole('cobrador') && (int) $cuenta->cobrador_user_id === (int) $user->id;
+        if (! $user->hasRole('cobrador')) {
+            return false;
+        }
+
+        return (int) $cuenta->cobrador_user_id === (int) $user->id
+            || $cuenta->cobradores()->whereKey($user->id)->exists();
     }
 }

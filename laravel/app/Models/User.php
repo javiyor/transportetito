@@ -100,6 +100,12 @@ class User extends Authenticatable
         return $this->hasMany(TerceroCuenta::class, 'cobrador_user_id');
     }
 
+    public function cuentasCobradas(): BelongsToMany
+    {
+        return $this->belongsToMany(TerceroCuenta::class, 'tercero_cuenta_cobrador', 'user_id', 'tercero_cuenta_id')
+            ->withTimestamps();
+    }
+
     public function ubicaciones(): HasMany
     {
         return $this->hasMany(RepartoUbicacion::class)->latest('created_at')->latest('id');

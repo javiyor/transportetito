@@ -63,6 +63,40 @@
         <p style="color: #6b7280;">Sin ingresos en el periodo.</p>
     @endif
 
+    <h2>Cobranzas diarias y porcentaje por medio de pago</h2>
+    @if(count($cobranzasDiarias))
+        <table>
+            <thead><tr><th>Fecha</th><th>Moneda</th><th>Medio de pago</th><th class="num">Importe diario</th><th class="num">Total del día</th><th class="num">Porcentaje</th></tr></thead>
+            <tbody>
+                @foreach($cobranzasDiarias as $dia)
+                    @foreach($dia['medios'] as $medio)
+                        <tr>
+                            <td>{{ \Carbon\Carbon::parse($dia['fecha'])->format('d/m/Y') }}</td>
+                            <td>{{ $dia['moneda'] }}</td>
+                            <td>{{ ucfirst(str_replace('_', ' ', $medio['medio'])) }}</td>
+                            <td class="num">{{ number_format($medio['importe'], 2, ',', '.') }}</td>
+                            <td class="num">{{ number_format($dia['total'], 2, ',', '.') }}</td>
+                            <td class="num">{{ number_format($medio['porcentaje'], 2, ',', '.') }}%</td>
+                        </tr>
+                    @endforeach
+                @endforeach
+            </tbody>
+        </table>
+        <h3>Por medio en el período</h3>
+        <table>
+            <thead><tr><th>Moneda</th><th>Medio</th><th class="num">Importe</th><th class="num">Porcentaje</th></tr></thead>
+            <tbody>
+                @foreach($cobranzasTotalesMedios as $resumen)
+                    @foreach($resumen['medios'] as $medio)
+                        <tr><td>{{ $resumen['moneda'] }}</td><td>{{ ucfirst(str_replace('_', ' ', $medio['medio'])) }}</td><td class="num">{{ number_format($medio['importe'], 2, ',', '.') }}</td><td class="num">{{ number_format($medio['porcentaje'], 2, ',', '.') }}%</td></tr>
+                    @endforeach
+                @endforeach
+            </tbody>
+        </table>
+    @else
+        <p style="color: #6b7280;">Sin cobranzas en el período.</p>
+    @endif
+
     <h2>Pre-ingresos por medio (Pre-recibos)</h2>
     @if($preIngresosPorMedio->count())
     <table>

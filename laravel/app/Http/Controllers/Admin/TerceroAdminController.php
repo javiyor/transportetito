@@ -34,7 +34,7 @@ class TerceroAdminController extends Controller
         $empresaFiltroId = (int) ($request->query('empresa_id') ?: 0);
 
         $query = TerceroCuenta::query()
-            ->with(['tercero:id,cuit,razon_social,condicion_iva,domicilio_fiscal', 'empresa:id,razon_social', 'provincia:id,nombre', 'localidadRel:id,nombre,provincia_id', 'cobradorUser:id,name', 'cuentaContableProveedor:id,codigo,nombre'])
+            ->with(['tercero:id,cuit,razon_social,condicion_iva,domicilio_fiscal', 'empresa:id,razon_social', 'provincia:id,nombre', 'localidadRel:id,nombre,provincia_id', 'cobradorUser:id,name', 'cobradores:id,name', 'cuentaContableProveedor:id,codigo,nombre'])
             ->leftJoin('tercero_empresa as te', function ($join) {
                 $join->on('te.tercero_cuenta_id', '=', 'tercero_cuentas.id')
                     ->on('te.empresa_id', '=', 'tercero_cuentas.empresa_id');
@@ -170,10 +170,15 @@ class TerceroAdminController extends Controller
             'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'enviar_comprobantes_por_email' => ['sometimes', 'boolean'],
             'cobrador_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'cobrador_user_ids' => ['sometimes', 'array'],
+            'cobrador_user_ids.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
             'es_cliente' => ['required', 'boolean'],
             'es_proveedor' => ['required', 'boolean'],
             'cuenta_contable_proveedor_id' => ['nullable', 'integer', 'exists:cuentas_contables,id'],
         ]);
+
+        $cobradorAsignacionesEnviadas = array_key_exists('cobrador_user_ids', $data) || array_key_exists('cobrador_user_id', $data);
+        $cobradorIds = $this->normalizarCobradorIds($data);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
         $emailLists = $this->normalizarEmailsDocumento($data);
@@ -207,7 +212,7 @@ class TerceroAdminController extends Controller
         $this->syncDomicilioFiscal($tercero, $data, preserveEmpty: true);
         $tercero->syncAccountNamesWithLegalName($razonSocialAnterior);
 
-        $cuenta = DB::transaction(function () use ($data, $tercero, $cuentaContableProveedorId, $emailLists) {
+        $cuenta = DB::transaction(function () use ($data, $tercero, $cuentaContableProveedorId, $emailLists, $cobradorIds) {
             // Serialize additions for this CUIT so parallel requests reuse one account per company.
             Tercero::query()->whereKey($tercero->id)->lockForUpdate()->firstOrFail();
 
@@ -250,11 +255,15 @@ class TerceroAdminController extends Controller
                 'email' => $data['email'] ?: null,
                 ...$emailLists,
                 'enviar_comprobantes_por_email' => (bool) ($data['enviar_comprobantes_por_email'] ?? false),
-                'cobrador_user_id' => $data['cobrador_user_id'] ? (int) $data['cobrador_user_id'] : null,
+                'cobrador_user_id' => $cobradorIds[0] ?? null,
                 'cuenta_contable_proveedor_id' => $cuentaContableProveedorId,
                 'activo' => true,
             ]);
         });
+
+        if (! $cobradorAsignacionesEnviadas) {
+            $cobradorIds = $this->cobradorIdsDeCuenta($cuenta);
+        }
 
         $cuenta->update([
             'tercero_id' => $tercero->id,
@@ -270,9 +279,10 @@ class TerceroAdminController extends Controller
             'email' => $data['email'] ?: $cuenta->email,
             ...array_filter($emailLists, fn ($emails) => $emails !== null),
             'enviar_comprobantes_por_email' => (bool) ($data['enviar_comprobantes_por_email'] ?? $cuenta->enviar_comprobantes_por_email),
-            'cobrador_user_id' => isset($data['cobrador_user_id']) ? (int) $data['cobrador_user_id'] : $cuenta->cobrador_user_id,
+            'cobrador_user_id' => $cobradorIds[0] ?? null,
             'cuenta_contable_proveedor_id' => $cuentaContableProveedorId ?? $cuenta->cuenta_contable_proveedor_id,
         ]);
+        $this->sincronizarCobradores($cuenta, $cobradorIds);
 
         $relacionEmpresa = TerceroEmpresa::query()->firstOrNew([
             'empresa_id' => $data['empresa_id'],
@@ -283,6 +293,44 @@ class TerceroAdminController extends Controller
         $relacionEmpresa->save();
 
         return back();
+    }
+
+    public function asignarCobradorMasivo(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'cobrador_user_ids' => ['required', 'array', 'min:1'],
+            'cobrador_user_ids.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
+            'cuenta_ids' => ['required', 'array', 'min:1'],
+            'cuenta_ids.*' => ['required', 'integer', 'distinct', 'exists:tercero_cuentas,id'],
+        ]);
+
+        $cobradorIds = $this->normalizarCobradorIds($data);
+
+        $cuentaIds = array_map('intval', $data['cuenta_ids']);
+        $clientesEncontrados = DB::table('tercero_cuentas as tc')
+            ->join('tercero_empresa as te', 'te.tercero_cuenta_id', '=', 'tc.id')
+            ->whereIn('tc.id', $cuentaIds)
+            ->where('te.es_cliente', true)
+            ->distinct()
+            ->pluck('tc.id')
+            ->map(fn ($id) => (int) $id);
+
+        if ($clientesEncontrados->count() !== count($cuentaIds)) {
+            throw ValidationException::withMessages([
+                'cuenta_ids' => 'La selección contiene cuentas que no son clientes. Actualizá la lista e intentá nuevamente.',
+            ]);
+        }
+
+        $cuentas = TerceroCuenta::query()->whereIn('id', $cuentaIds)->get();
+        DB::transaction(function () use ($cuentas, $cobradorIds): void {
+            foreach ($cuentas as $cuenta) {
+                $this->sincronizarCobradores($cuenta, $cobradorIds);
+            }
+        });
+
+        $mensaje = count($cuentaIds).' cliente(s) asignado(s) a '.count($cobradorIds).' cobrador(es).';
+
+        return back()->with('flash.success', $mensaje);
     }
 
     public function update(Request $request, TerceroCuenta $cuenta): RedirectResponse
@@ -312,10 +360,16 @@ class TerceroAdminController extends Controller
             'emails_pre_recibos' => ['nullable', 'string', 'max:2000', $this->emailListRule()],
             'enviar_comprobantes_por_email' => ['sometimes', 'boolean'],
             'cobrador_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'cobrador_user_ids' => ['sometimes', 'array'],
+            'cobrador_user_ids.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
             'es_cliente' => ['required', 'boolean'],
             'es_proveedor' => ['required', 'boolean'],
             'cuenta_contable_proveedor_id' => ['nullable', 'integer', 'exists:cuentas_contables,id'],
         ]);
+
+        $cobradorIds = array_key_exists('cobrador_user_ids', $data) || array_key_exists('cobrador_user_id', $data)
+            ? $this->normalizarCobradorIds($data)
+            : $this->cobradorIdsDeCuenta($cuenta);
 
         $cleanCuit = preg_replace('/\D+/', '', $data['cuit']) ?? '';
         $emailLists = $this->normalizarEmailsDocumento($data);
@@ -377,9 +431,10 @@ class TerceroAdminController extends Controller
             'email' => $data['email'] ?: null,
             ...$emailLists,
             'enviar_comprobantes_por_email' => (bool) ($data['enviar_comprobantes_por_email'] ?? false),
-            'cobrador_user_id' => $data['cobrador_user_id'] ? (int) $data['cobrador_user_id'] : null,
+            'cobrador_user_id' => $cobradorIds[0] ?? null,
             'cuenta_contable_proveedor_id' => $cuentaContableProveedorId,
         ]);
+        $this->sincronizarCobradores($cuenta, $cobradorIds);
 
         TerceroEmpresa::query()->updateOrCreate(
             ['empresa_id' => $data['empresa_id'], 'tercero_cuenta_id' => $cuenta->id],
@@ -547,6 +602,50 @@ class TerceroAdminController extends Controller
         ]);
 
         return response()->json(['results' => $results]);
+    }
+
+    /** @return array<int, int> */
+    private function cobradorIdsDeCuenta(TerceroCuenta $cuenta): array
+    {
+        $ids = $cuenta->cobradores()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+        if ($ids !== []) {
+            return $ids;
+        }
+
+        return $cuenta->cobrador_user_id ? [(int) $cuenta->cobrador_user_id] : [];
+    }
+
+    /** @return array<int, int> */
+    private function normalizarCobradorIds(array $data): array
+    {
+        if (array_key_exists('cobrador_user_ids', $data)) {
+            $ids = (array) ($data['cobrador_user_ids'] ?? []);
+        } elseif (! empty($data['cobrador_user_id'])) {
+            $ids = [(int) $data['cobrador_user_id']];
+        } else {
+            $ids = [];
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $idsValidos = User::query()->role('cobrador')->whereIn('id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if (count($idsValidos) !== count($ids)) {
+            throw ValidationException::withMessages([
+                'cobrador_user_ids' => 'Seleccioná únicamente usuarios con rol de cobrador.',
+            ]);
+        }
+
+        return $idsValidos;
+    }
+
+    /** @param array<int, int> $cobradorIds */
+    private function sincronizarCobradores(TerceroCuenta $cuenta, array $cobradorIds): void
+    {
+        $cuenta->cobradores()->sync($cobradorIds);
+        $cuenta->forceFill(['cobrador_user_id' => $cobradorIds[0] ?? null])->save();
     }
 
     private function syncDomicilioFiscal(Tercero $tercero, array $data, bool $preserveEmpty = false): void

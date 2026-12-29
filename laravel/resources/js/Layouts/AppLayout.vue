@@ -165,7 +165,7 @@ const applyPwaUpdate = () => {
                                 <div v-if="($page.props.tt?.roles || []).some((r) => ['cobranzas', 'cobranzas_admin', 'cobrador', 'admin'].includes(r))" class="hidden sm:flex sm:items-center">
                                     <Dropdown align="left" width="48">
                                         <template #trigger>
-                                            <button type="button" class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out" :class="route().current('cobranzas.*') || route().current('compras.ingresos.*') || route().current('admin.cheques.*') || route().current('finanzas.libro-*') || route().current('finanzas.balance*') || route().current('finanzas.contrarreembolsos.*') ? 'border-indigo-400 text-gray-900 focus:outline-none focus:border-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:outline-none focus:text-gray-700 focus:border-gray-300'">
+                                            <button type="button" class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out" :class="route().current('cobranzas.*') || route().current('compras.ingresos.*') || route().current('admin.cheques.*') || route().current('finanzas.libro-*') || route().current('finanzas.balance*') || route().current('finanzas.contrarreembolsos.*') || route().current('finanzas.facturacion-por-cliente.*') || route().current('finanzas.movimientos-bancarios.*') ? 'border-indigo-400 text-gray-900 focus:outline-none focus:border-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:outline-none focus:text-gray-700 focus:border-gray-300'">
                                                 Finanzas
                                                 <svg class="ms-2 -me-0.5 size-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
@@ -182,7 +182,8 @@ const applyPwaUpdate = () => {
                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('compras.ingresos.index')">Ingresos varios</DropdownLink>
                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('finanzas.egresos.index')">Egresos varios</DropdownLink>
                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('finanzas.pasivos.index')">Pasivos pendientes</DropdownLink>
-                                            <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('finanzas.movimientos-bancarios.index')">Movimientos bancarios</DropdownLink>
+                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('finanzas.movimientos-bancarios.index')">Movimientos bancarios</DropdownLink>
+                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('finanzas.facturacion-por-cliente.index')">Facturación por cliente</DropdownLink>
                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('admin.cheques.index')">Cheques</DropdownLink>
                                             <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('cobranzas.ctacte.index')">Cta. Cte. clientes</DropdownLink>
                                              <DropdownLink v-if="($page.props.tt?.roles || []).includes('admin')" :href="route('admin.reportes.estadisticas')">Estadisticas</DropdownLink>
@@ -543,6 +544,13 @@ const applyPwaUpdate = () => {
                             :active="route().current('finanzas.movimientos-bancarios.*')"
                         >
                             Movimientos bancarios
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            v-if="($page.props.tt?.roles || []).includes('admin')"
+                            :href="route('finanzas.facturacion-por-cliente.index')"
+                            :active="route().current('finanzas.facturacion-por-cliente.*')"
+                        >
+                            Facturación por cliente
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="($page.props.tt?.roles || []).includes('admin')"
