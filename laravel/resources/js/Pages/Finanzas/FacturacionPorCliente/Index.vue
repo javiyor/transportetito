@@ -59,7 +59,7 @@ const urlPdf = () => route('finanzas.facturacion-por-cliente.print', { desde: fo
                 <div v-for="total in totalesPorMoneda" :key="total.moneda" class="rounded-lg border border-gray-200 bg-white p-3 shadow-sm">
                     <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">Total {{ total.moneda }}</div>
                     <div class="mt-1 text-lg font-bold text-gray-900">{{ total.moneda }} {{ formatNum(total.total) }}</div>
-                    <div class="mt-1 text-xs text-gray-600">Facturas: {{ total.facturas_cantidad }} · {{ formatNum(total.facturas_total }}</div>
+                    <div class="mt-1 text-xs text-gray-600">Facturas: {{ total.facturas_cantidad }} · {{ formatNum(total.facturas_total) }}</div>
                     <div class="text-xs text-gray-600">Guías: {{ total.guias_cantidad }} · {{ formatNum(total.guias_total) }}</div>
                 </div>
             </div>
